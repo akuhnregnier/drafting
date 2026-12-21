@@ -49,6 +49,7 @@ Coordinates: x and w are percentages of the page width; y and h are percentages 
 Stacking: items later in the list are drawn on top.
 Page number: position in pages, from 1; not stored in project.json.
 Text: plain text only, no formatting. fontSize is in pt, 6 to 72, measured against the 148 mm page width so it scales with the preview.
+Text align: "left" (default) or "right" via `align`; missing or other values mean left.
 
 ## Status
 Drafts are rough sketches, not final content. Wording, layout and images may change.

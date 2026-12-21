@@ -47,6 +47,7 @@
           "type": "text",
           "text": "Bring a friend. Kids welcome.",
           "fontSize": 12,
+          "align": "right",
           "x": 8,
           "y": 80,
           "w": 84,

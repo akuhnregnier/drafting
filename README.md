@@ -32,6 +32,7 @@ Open the URL it prints (http://127.0.0.1:8765/) in any modern browser. An option
 - Each card has a hand icon at top left: drag it onto another page to reorder. The trash-can icon at top right deletes that page after a confirm. Pages that are not selected are dimmed.
 - Stacking: a later item is drawn on top. Select an item, then use "Z +" / "Z −" (one step) or "To front" / "To back" in the header, or Ctrl/Cmd+] and [ (with Shift: to the front or back). New, pasted and dropped items go on top.
 - Drag an item by its top strip; resize with the black corner handle. Click text to edit; copy and paste text as usual.
+- A text box's "L" and "R" buttons (next to A+ / A−, shown on hover or focus) align its text left or right; the active one is inverted. Left is the default.
 - Insert an image with "+Image" or by pasting an image (when no text is focused).
 - Select an item (or a page by clicking its card) and use Ctrl/Cmd+C, X and V to copy, cut and paste it. A pasted item lands on the current page, a pasted page goes after the selected one. Pasting plain text makes a text box.
 - Drag an image file or text from another app or window onto a page to place it where you drop it.
