@@ -20,7 +20,7 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
 /* Two cards (260px each) with the gap and padding need 568px: below that, one column in page order. */
 @media (min-width:568px){#grid:not(.preview){display:grid;grid-template-columns:260px 260px;justify-content:center;align-items:start}}
 .warn-pages{margin:8px 16px 0}
-.card{width:260px;padding:8px;background:#fff;border:1px solid #000}
+.card{box-sizing:border-box;width:260px;padding:8px;background:#fff;border:1px solid #000}
 .card.sel{outline:2px solid #000}
 .card:not(.sel){opacity:.6}
 .pagehead{display:flex;gap:6px;align-items:center;margin-bottom:6px}
@@ -28,7 +28,7 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
 .pagehead input{flex:1;min-width:0;font:inherit}
 #pagebar{display:flex;flex-wrap:wrap;gap:3px;padding:8px 16px 0}
 #pagebar button{font-size:11px;padding:2px 5px}
-.page{position:relative;width:100%;aspect-ratio:148/210;background:#fff;border:1px solid #000;overflow:hidden;container-type:inline-size}
+.page{box-sizing:border-box;position:relative;width:100%;aspect-ratio:148/210;background:#fff;border:1px solid #000;overflow:hidden;container-type:inline-size}
 .item{position:absolute;border:1px dashed #888;box-sizing:border-box}
 .item:focus{outline:none}
 .item.sel{border:1px solid #000}

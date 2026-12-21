@@ -63,20 +63,22 @@ const pagesFor = (n) => Array.from({ length: n }, (_, i) => ({ id: 'p' + (i + 1)
   const editCards = async () => {
     const cards = await page.$$eval('#grid .card', (cs) => cs.map((c) => {
       const r = c.getBoundingClientRect();
-      return { title: c.querySelector('.pagehead input').value, top: Math.round(r.top), left: r.left, cx: (r.left + r.right) / 2 };
+      return { title: c.querySelector('.pagehead input').value, top: Math.round(r.top), left: r.left, w: r.width, cx: (r.left + r.right) / 2 };
     }));
     const tops = [...new Set(cards.map((c) => c.top))].sort((a, b) => a - b);
     const m = await mid();
     return cards.map((c) => ({ ...c, row: tops.indexOf(c.top) + 1, side: c.cx > m ? 'R' : 'L' }));
   };
   const positions = (cards) => cards.map((c) => [c.title, c.row, c.side]);
-  // Two-column block, blank slots included: the left column's left edge is the right column's minus one step if no page is on the left.
+  // Two-column block from the measured card boxes (border and padding included), blank slots included:
+  // with no page on the left, the left column is one card and gap to the left of the right column.
   const blockCentre = (cards) => {
-    const rs = cards.filter((c) => c.side === 'R').map((c) => c.left);
-    const ls = cards.filter((c) => c.side === 'L').map((c) => c.left);
-    const rLeft = Math.min(...rs);
-    const lLeft = ls.length ? Math.min(...ls) : rLeft - (CARD_W + GAP);
-    return (lLeft + rLeft + CARD_W) / 2;
+    const right = cards.filter((c) => c.side === 'R');
+    const left = cards.filter((c) => c.side === 'L');
+    const rLeft = Math.min(...right.map((c) => c.left));
+    const rRight = Math.max(...right.map((c) => c.left + c.w));
+    const lLeft = left.length ? Math.min(...left.map((c) => c.left)) : rLeft - (CARD_W + GAP);
+    return (lLeft + rRight) / 2;
   };
   const previewCentres = () => page.$$eval('#grid .spread', (rows) => rows.map((row) => {
     const ls = [...row.children];
