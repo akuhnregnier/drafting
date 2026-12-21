@@ -25,10 +25,10 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
 .title{font:inherit;width:260px}
 .base{margin:0;padding:6px 8px;border-bottom:1px solid #000;word-break:break-all}
 #status{margin-left:auto}
-:root{--pw:242px;--cw:calc(var(--pw) + 18px)} /* page width (border included) and card width (page plus the card's 18px padding and border); zoom sets --pw */
-#grid{display:flex;flex-direction:column;gap:16px;padding:16px}
+:root{--pw:242px;--cw:calc(var(--pw) + 18px);--side:3px} /* page width (border included) and card width (page plus the card's 18px padding and border); zoom sets --pw; --side: left and right padding around the pages (fitsTwo in the script uses SIDE_PX, keep them equal) */
+#grid{display:flex;flex-direction:column;gap:16px;padding:16px var(--side)}
 #grid>*{margin-inline:auto} /* centred; a column wider than the window overflows to the right only */
-/* Two columns (class set when two cards fit, see fitsTwo): 2 cards + 16px gap + 2 x 16px padding. */
+/* Two columns (class set when two cards fit, see fitsTwo): 2 cards + 16px gap + 2 x side padding. */
 #grid.two{display:grid;grid-template-columns:var(--cw) var(--cw);column-gap:16px;justify-content:center;align-items:start}
 .warn-pages{margin:8px 16px 0;color:#c00} /* the page-count warning is the one red element */
 .card{box-sizing:border-box;width:var(--cw);padding:8px;background:#fff;border:1px solid #000}
@@ -55,7 +55,7 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
 .item:hover .fs,.item:focus-within .fs{opacity:1}
 .fs button{font-size:10px;line-height:14px;padding:0 4px}
 .item img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
-#grid.preview{display:block;padding:16px}
+#grid.preview{display:block;padding:16px var(--side)}
 .spread{display:flex;justify-content:center;margin-bottom:16px}
 .spread.single{width:max-content} /* one page per row in one column; margin-inline:auto centres it */
 .leaf{width:var(--pw)}
@@ -429,8 +429,9 @@ function setZoom(z) {
   layout();
 }
 
-// Two columns need two cards, the 16px gap and 16px padding on each side of the grid.
-const fitsTwo = () => document.documentElement.clientWidth >= 2 * (PAGE_PX * zoom + 18) + 48;
+// Two columns need two cards, the 16px gap and the side padding on each side of the grid (--side in CSS).
+const SIDE_PX = 3;
+const fitsTwo = () => document.documentElement.clientWidth >= 2 * (PAGE_PX * zoom + 18) + 16 + 2 * SIDE_PX;
 
 // Sets the page width for the zoom and switches the layout when two cards stop (or start) fitting.
 // Edit only toggles a class; Preview re-renders because its rows differ.

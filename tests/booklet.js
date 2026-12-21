@@ -7,7 +7,7 @@ const { startServer, raw, launch, sleep } = require('./harness');
 
 const PORT = 8773;
 const WIDE = 1400;   // two cards fit
-const MID = 600;     // two cards fit (2 x 260 + 16 gap + 2 x 16 padding = 568)
+const MID = 600;     // two cards fit (2 x 260 + 16 gap + 2 x 3 side padding = 542)
 const NARROW = 480;  // one column
 const CARD_W = 260;
 const GAP = 16;
@@ -114,6 +114,13 @@ const pagesFor = (n) => Array.from({ length: n }, (_, i) => ({ id: 'p' + (i + 1)
     R[`edit${n}NarrowOneColumnInOrder`] = sameLeft && inOrder;
     R[`edit${n}NarrowCentred`] = centred;
   }
+  await setWidth(WIDE);
+
+  // (1b) Side padding is 3px: at the width where two cards just fill the window (2 x 260 + 16 gap + 2 x 3),
+  // the left card edge is about 3px from the viewport left.
+  await openDir(await makeProject(pagesFor(2)));
+  await setWidth(2 * CARD_W + GAP + 6);
+  R.twoFillLeftEdge3px = Math.abs(Math.min(...(await editCards()).map((c) => c.left)) - 3) <= 1;
   await setWidth(WIDE);
 
   // (2) Preview: the booklet block is centred at every width, and does not overflow when narrow.
