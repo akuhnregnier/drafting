@@ -7,7 +7,7 @@ const path = require('path');
 const { chromium } = require('playwright-core');
 
 const SERVER = path.join(__dirname, '..', 'server.py');
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const CQW = (25.4 / 72) / 148; // pt -> fraction of A5 page width
 
