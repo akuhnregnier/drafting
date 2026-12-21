@@ -46,6 +46,7 @@ Add an image: copy the file to images/photo.jpg, then add (inside "items"):
 }
 
 Coordinates: x and w are percentages of the page width; y and h are percentages of the page height (0-100). Origin is the top-left corner.
+Stacking: items later in the list are drawn on top.
 Text: plain text only, no formatting. fontSize is in pt, 6 to 72, measured against the 148 mm page width so it scales with the preview.
 
 ## Status

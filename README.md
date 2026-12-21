@@ -29,6 +29,7 @@ Open the URL it prints (http://127.0.0.1:8765/) in any modern browser. An option
 - Double-click an empty spot on a page to add a text box there and start typing.
 - The toolbar above the pages ("+ Page", "Duplicate", "Move left", "Move right", "+Text", "+Image") acts on the selected page. Select a page by clicking its card; click the empty background to clear the selection. With no page selected the toolbar buttons are disabled, except "+ Page", which adds a page at the end (or after the selected one).
 - Each card has a ✋ at top left: drag it onto another page to reorder. The 🗑 at top right deletes that page after a confirm. Pages that are not selected are dimmed.
+- Stacking: a later item is drawn on top. Select an item, then use "Z +" / "Z −" (one step) or "To front" / "To back" in the header, or Ctrl/Cmd+] and [ (with Shift: to the front or back). New, pasted and dropped items go on top.
 - Drag an item by its top strip; resize with the blue corner handle. Click text to edit; copy and paste text as usual.
 - Insert an image with "+Image" or by pasting an image (when no text is focused).
 - Select an item (or a page by clicking its card) and use Ctrl/Cmd+C, X and V to copy, cut and paste it. A pasted item lands on the current page, a pasted page goes after the selected one. Pasting plain text makes a text box.
