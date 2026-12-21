@@ -155,6 +155,7 @@ async function write(name, text, gen) {
   }
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
   serverVersion = (await res.json()).version;
+  pending = null; // the server accepted our If-Match, so any pending external version is older than this save
   status('Saved');
 }
 
@@ -259,7 +260,8 @@ async function tick() {
   const name = dirName;
   try {
     const { version } = await (await api(`/api/project/${enc(name)}/version`)).json();
-    if (version !== (pending ? pending.version : serverVersion)) await fetchExternal(name);
+    // A save that started during the poll makes the version we just read our own; skip it.
+    if (!inflight && version !== (pending ? pending.version : serverVersion)) await fetchExternal(name);
   } catch { /* server briefly unavailable; the next tick retries */ }
   ticking = false;
   applyPending();
@@ -361,7 +363,7 @@ function pageCard(p) {
       btn('Dup', () => duplicatePage(p)),
       btn('Copy', () => copyPage(p)),
       btn('Paste', () => pastePage(p)),
-      btn('+Text', () => { selectPage(p.id); addItem(p, { id: uid(), type: 'text', text: 'Text', fontSize: 12, x: 10, y: 10, w: 60, h: 15 }); }),
+      btn('+Text', () => { selectPage(p.id); addItem(p, { id: uid(), type: 'text', text: 'Text', fontSize: 12, ...ITEM_DEFAULT }); }),
       btn('+Image', () => { selectPage(p.id); $('#imgfile').click(); }),
       btn('Delete', () => deletePage(p))),
     el('div', { class: 'page' }, ...p.items.map((it) => itemEl(p, it))));
@@ -546,13 +548,15 @@ async function copyPage(p) {
 async function pastePage(p) {
   let text = null;
   try { text = await navigator.clipboard.readText(); } catch { /* fall back to internal clipboard */ }
-  const isPage = (t) => {
-    try { return JSON.parse(t)?.drafting === 'page' && Array.isArray(JSON.parse(t).page.items); }
-    catch { return false; }
+  const parse = (t) => {
+    try {
+      const d = JSON.parse(t);
+      return d?.drafting === 'page' ? normalizeProject({ pages: [d.page] })?.project.pages[0] : null;
+    } catch { return null; }
   };
-  const src = [text, clip].find((t) => typeof t === 'string' && isPage(t));
-  if (!src) return status('Nothing to paste: copy a page first');
-  insertPage(clonePage(JSON.parse(src).page), project.pages.indexOf(p) + 1);
+  const page = [text, clip].map(parse).find(Boolean); // clipboard text may be anything; fill in defaults
+  if (!page) return status('Nothing to paste: copy a page first');
+  insertPage(clonePage(page), project.pages.indexOf(p) + 1);
 }
 
 // ---------- global handlers ----------
