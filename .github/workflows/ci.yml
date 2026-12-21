@@ -53,3 +53,6 @@ jobs:
 
       - name: Preview tests
         run: node tests/preview.js
+
+      - name: Booklet layout tests
+        run: node tests/booklet.js
