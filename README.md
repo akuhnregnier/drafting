@@ -16,6 +16,7 @@ Open the URL it prints (http://127.0.0.1:8765/) in any modern browser. An option
 - The page shows the projects folder at the top (the directory you ran the server from).
 - The start page lists the projects in that directory (sub-folders that contain a `project.json`). Click "New project…" and enter a title.
 - A new project creates `<any-directory>/<slug>/` with `project.json`, `images/` and `CLAUDE.md`. The slug comes from the title and gets a number suffix if it is taken. The folder name is fixed at creation, so renaming the title does not rename the folder.
+- Pages are numbered from 1 by position: the number shows in each card's title row (edit) and above each page (preview). It is derived, never stored in `project.json`.
 - Reopening the server later lists the same projects. "All projects" in the header returns to the list.
 - To try the example, copy it into your projects directory first: `cp -R /path/to/drafting/example-project <any-directory>/`.
 
