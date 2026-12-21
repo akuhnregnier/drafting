@@ -4,16 +4,19 @@ A small browser tool for sketching A5 flyer and booklet pages. Each page is an A
 
 Single static `index.html`, no build step, no dependencies.
 
-## Run
+## Usage
 
 ```sh
-cd /path/to/drafting
-python3 -m http.server
+cd ~/flyers && python3 /path/to/drafting/server.py
 ```
 
-Open http://localhost:8000 in Chrome or Edge. `localhost` counts as a secure context, which the folder picker requires. Opening `index.html` directly from disk may not work.
+Open the URL it prints (http://127.0.0.1:8765/) in any modern browser. An optional port argument changes the default: `python3 /path/to/drafting/server.py 9000`. Stop it with Ctrl+C.
 
-Click "Open project folder…" and pick a folder. If it has no `project.json`, a new project is created. The tool also writes `CLAUDE.md` if it is missing. Use `example-project/` to try an existing project.
+- The server needs only Python 3 and listens on 127.0.0.1 only. Run it from the directory that should hold your projects.
+- The start page lists the projects in that directory (sub-folders that contain a `project.json`). Click "New project…" and enter a title.
+- A new project creates `~/flyers/<slug>/` with `project.json`, `images/` and `CLAUDE.md`. The slug comes from the title and gets a number suffix if it is taken. The folder name is fixed at creation, so renaming the title does not rename the folder.
+- Reopening the server later lists the same projects. "All projects" in the header returns to the list.
+- To try the example, copy it into your projects directory first: `cp -R /path/to/drafting/example-project ~/flyers/`.
 
 ## Using it
 
@@ -59,8 +62,6 @@ See `example-project/` for a complete example.
 
 ## Limitations
 
-- Chromium only (Chrome, Edge) because it uses the File System Access API.
-- Single A5 pages only. No A4 sheets, spreads or imposition.
-- The tool does not remember the folder between sessions; pick it again after reloading.
+- Single A5 pages only. No A4 sheets, spreads or imposition (out of scope).
 - Deleting an item does not delete its image file from `images/`.
 - Pasting a page copied from another project may reference images that are missing in this one.
