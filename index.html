@@ -83,6 +83,7 @@ let selPage = null;    // selected page id
 let selItem = null;    // selected item id
 let dragPageId = null; // page being dragged in the grid
 let clip = null;       // internal page clipboard (JSON string)
+let gestureDepth = 0;  // item move/resize gestures in progress
 
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
@@ -119,16 +120,42 @@ const imageSrc = (src) => projectUrl('/' + src.split('/').map(enc).join('/'));
 
 let saveTimer = null;
 let chain = Promise.resolve();
-// Writes are queued so they land in order. The project name is captured at queue time.
+let inflight = 0;   // saves queued or running
+let syncGen = 0;    // bumped when an external version is adopted; older queued saves are dropped
+
+// Writes are queued so they land in order. The project name and text are captured at queue time.
+// The If-Match version is read when the write runs, so it names the last version this page knows.
 function persist() {
   clearTimeout(saveTimer);
   saveTimer = null;
   const name = dirName;
   const text = JSON.stringify(project, null, 2);
-  chain = chain.then(() => api(`/api/project/${enc(name)}`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: text,
-  })).then(() => status('Saved'), (e) => status('Save failed: ' + e.message));
+  const gen = syncGen;
+  inflight++;
+  chain = chain
+    .then(() => write(name, text, gen))
+    .catch((e) => status('Save failed: ' + e.message))
+    .finally(() => { inflight--; applyPending(); });
 }
+
+async function write(name, text, gen) {
+  if (gen !== syncGen || name !== dirName) return; // an external version was adopted meanwhile
+  const res = await fetch(projectUrl(), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'If-Match': `"${serverVersion}"` },
+    body: text,
+  });
+  if (res.status === 409) {
+    // Someone (an agent, another browser) changed project.json. The external version wins.
+    await fetchExternal(name);
+    status('Changed on disk; showing the external version');
+    return;
+  }
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+  serverVersion = (await res.json()).version;
+  status('Saved');
+}
+
 function save() {
   if (!dirName) return;
   status('Unsaved changes…');
@@ -137,10 +164,105 @@ function save() {
 }
 
 function newPage(title) { return { id: uid(), title, items: [] }; }
-function newProject(title) { return { title, version: 1, pages: [newPage('Page 1')] }; }
 function clonePage(p) {
   return { id: uid(), title: p.title, items: p.items.map((it) => ({ ...it, id: uid() })) };
 }
+
+// Tolerant loader for project.json, which agents may edit by hand. Missing ids and fields get
+// defaults, unknown fields are kept as they are. Returns null when the data is not a project,
+// otherwise { project, filled } where filled says whether any default was added.
+const ITEM_DEFAULT = { x: 10, y: 10, w: 60, h: 15 };
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+function normalizeProject(raw) {
+  if (!isObj(raw) || !Array.isArray(raw.pages)) return null;
+  let filled = false;
+  const str = (o, k, d) => { if (typeof o[k] !== 'string') { o[k] = d; filled = true; } };
+  const num = (o, k, d) => { if (!Number.isFinite(o[k])) { o[k] = d; filled = true; } };
+  const withId = (o) => { if (typeof o.id !== 'string' || !o.id) { o.id = uid(); filled = true; } return o; };
+  const objects = (arr) => { const out = arr.filter(isObj); if (out.length !== arr.length) filled = true; return out; };
+  const item = (it) => {
+    withId(it);
+    if (typeof it.type !== 'string') { it.type = typeof it.src === 'string' ? 'image' : 'text'; filled = true; }
+    num(it, 'x', ITEM_DEFAULT.x); num(it, 'y', ITEM_DEFAULT.y);
+    num(it, 'w', ITEM_DEFAULT.w); num(it, 'h', ITEM_DEFAULT.h);
+    if (it.type === 'image') str(it, 'src', '');
+    else { str(it, 'text', ''); num(it, 'fontSize', 12); }
+    return it;
+  };
+  const project = raw;
+  str(project, 'title', '');
+  project.pages = objects(raw.pages).map((p, i) => {
+    withId(p);
+    str(p, 'title', 'Page ' + (i + 1));
+    if (!Array.isArray(p.items)) { p.items = []; filled = true; }
+    p.items = objects(p.items).map(item);
+    return p;
+  });
+  if (!project.pages.length) { project.pages.push(newPage('Page 1')); filled = true; }
+  return { project, filled };
+}
+
+// True while the user is typing in or dragging something; external renders wait until this ends.
+function editing() {
+  if (gestureDepth > 0 || dragPageId !== null) return true;
+  const a = document.activeElement;
+  return !!a && $('#app').contains(a) && (a.isContentEditable || a.matches('input, textarea'));
+}
+
+// Adopts a version of project.json read from the server. Saves are paused until it is in place.
+function offer(version, loaded) {
+  if (version === serverVersion) { pending = null; return; }
+  pending = { version, project: loaded.project, filled: loaded.filled };
+  applyPending();
+}
+
+// Fetches the current project.json. Invalid or partial JSON is ignored and retried on the next poll.
+async function fetchExternal(name) {
+  const res = await api(`/api/project/${enc(name)}`);
+  const version = etagOf(res);
+  let loaded = null;
+  try { loaded = normalizeProject(JSON.parse(await res.text())); } catch { /* not valid JSON yet */ }
+  if (name !== dirName) return;
+  if (!loaded) return status('project.json is not valid yet; waiting for it to be fixed');
+  offer(version, loaded);
+}
+
+// Replaces the open project with a pending external version, unless the user is editing or dragging.
+function applyPending() {
+  if (!pending || inflight || editing()) return;
+  const { version, project: next, filled } = pending;
+  pending = null;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  syncGen++;
+  project = next;
+  serverVersion = version;
+  $('#title').value = project.title;
+  if (!project.pages.some((p) => p.id === selPage)) selPage = project.pages[0].id;
+  if (selItem && !project.pages.some((p) => p.items.some((i) => i.id === selItem))) selItem = null;
+  render();
+  selectPage(selPage, selItem);
+  status('Reloaded from disk');
+  if (filled) save(); // write the defaults back so the file is complete
+}
+
+// Live sync: poll the version every 500 ms and adopt external changes.
+let pending = null;      // external version waiting for the user to stop editing
+let serverVersion = null; // version of project.json this page last loaded or saved
+let ticking = false;
+const etagOf = (res) => (res.headers.get('ETag') || '').replace(/"/g, '');
+async function tick() {
+  if (!dirName || ticking || inflight) return;
+  ticking = true;
+  const name = dirName;
+  try {
+    const { version } = await (await api(`/api/project/${enc(name)}/version`)).json();
+    if (version !== (pending ? pending.version : serverVersion)) await fetchExternal(name);
+  } catch { /* server briefly unavailable; the next tick retries */ }
+  ticking = false;
+  applyPending();
+}
+setInterval(tick, 500);
 
 
 // ---------- projects ----------
@@ -148,6 +270,7 @@ function clonePage(p) {
 async function showStart() {
   dirName = null;
   project = null;
+  pending = null;
   $('#app').hidden = true;
   $('#start').hidden = false;
   const list = $('#list');
@@ -163,19 +286,23 @@ async function showStart() {
 }
 
 async function openProject(name) {
-  const loaded = await (await api(`/api/project/${enc(name)}`)).json();
-  if (!Array.isArray(loaded.pages)) throw new Error('project.json has no pages array');
-  project = loaded;
+  const res = await api(`/api/project/${enc(name)}`);
+  const loaded = normalizeProject(JSON.parse(await res.text()));
+  if (!loaded) throw new Error('project.json has no pages array');
+  project = loaded.project;
   dirName = name;
-  if (!project.pages.length) project.pages.push(newPage('Page 1'));
+  serverVersion = etagOf(res);
+  pending = null;
+  syncGen++;
   selPage = project.pages[0].id;
   selItem = null;
-  $('#title').value = project.title ?? '';
+  $('#title').value = project.title;
   $('#folder').textContent = name;
   $('#start').hidden = true;
   $('#app').hidden = false;
   render();
   status('Opened ' + name);
+  if (loaded.filled) save();
 }
 
 async function newProject() {
@@ -285,13 +412,20 @@ function startDrag(e, p, it, box, mode) {
     }
     setPos(box, it);
   };
+  let done = false;
   const up = () => {
+    if (done) return;
+    done = true;
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', up);
+    gestureDepth--;
     save();
   };
+  gestureDepth++;
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
 }
 
 // Font size is stored in pt on the item and applied as a share of the page width.
