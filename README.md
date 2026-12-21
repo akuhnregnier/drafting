@@ -25,13 +25,13 @@ Open the URL it prints (http://127.0.0.1:8765/) in any modern browser. An option
 - Edit the project title and page titles directly.
 - "Preview" in the header shows the pages read-only, as a bound booklet reads: page 1 on the right with a blank left side, then pages 2 and 3, 4 and 5, and so on. It is for reading only (no A4 imposition) and stays live while agents edit the project. "Edit" returns to the editor.
 - The editor lays the pages out the same way as Preview: in two columns when the window is wide enough, otherwise in one column in page order. Empty slots are just empty space. The layout stays at most two columns at any zoom.
-- The "−" and "+" buttons in the header zoom the pages only (each step is 1.25 times, from 50% to 300%; 100% is the default). The toolbar and the rest of the window keep their size. The zoom is kept in this browser (localStorage) and is not saved in `project.json`. Drag a card's ✋ onto another card to move that page to its place.
+- The "−" and "+" buttons in the header zoom the pages only (each step is 1.25 times, from 50% to 300%; 100% is the default). The toolbar and the rest of the window keep their size. The zoom is kept in this browser (localStorage) and is not saved in `project.json`. Drag a card's hand icon onto another card to move that page to its place.
 - A line at the top warns when the page count is not a multiple of 4 (a folded A4 booklet needs 4 pages per sheet) and says how many to add. It shows in both the editor and Preview, and updates as pages change or agents edit the project. Nothing is shown at 0 or a multiple of 4 pages.
 - Double-click an empty spot on a page to add a text box there and start typing.
 - The toolbar above the pages ("+ Page", "Duplicate", "Move left", "Move right", "+Text", "+Image") acts on the selected page. Select a page by clicking its card; click the empty background to clear the selection. With no page selected the toolbar buttons are disabled, except "+ Page", which adds a page at the end (or after the selected one).
-- Each card has a ✋ at top left: drag it onto another page to reorder. The 🗑 at top right deletes that page after a confirm. Pages that are not selected are dimmed.
+- Each card has a hand icon at top left: drag it onto another page to reorder. The trash-can icon at top right deletes that page after a confirm. Pages that are not selected are dimmed.
 - Stacking: a later item is drawn on top. Select an item, then use "Z +" / "Z −" (one step) or "To front" / "To back" in the header, or Ctrl/Cmd+] and [ (with Shift: to the front or back). New, pasted and dropped items go on top.
-- Drag an item by its top strip; resize with the blue corner handle. Click text to edit; copy and paste text as usual.
+- Drag an item by its top strip; resize with the black corner handle. Click text to edit; copy and paste text as usual.
 - Insert an image with "+Image" or by pasting an image (when no text is focused).
 - Select an item (or a page by clicking its card) and use Ctrl/Cmd+C, X and V to copy, cut and paste it. A pasted item lands on the current page, a pasted page goes after the selected one. Pasting plain text makes a text box.
 - Drag an image file or text from another app or window onto a page to place it where you drop it.

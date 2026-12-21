@@ -7,11 +7,20 @@
 <style>
 [hidden]{display:none!important}
 body{margin:0;font:14px system-ui,sans-serif;background:#fff;color:#000}
+/* Monochrome UI: only greys (r=g=b). Focus, selection and states use weight, borders or inversion. */
+::selection{background:#000;color:#fff}
+:focus-visible{outline:2px solid #000;outline-offset:2px}
+button{color:#000;background:#fff;border:1px solid #000}
+button:disabled{color:#888;border-color:#888}
+input{color:#000;background:#fff;border:1px solid #000}
+.icon{width:14px;height:14px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #start{max-width:480px;margin:15vh auto}
 #list{padding-left:0}
 #list li{display:flex;align-items:center;gap:8px;padding:4px 0}
 #list .dir{margin-left:auto}
-.warn{color:#a00}
+.warn{font-weight:bold;border:1px solid #000;padding:2px 6px}
+.warn:empty{display:none}
+.bad{background:#000;color:#fff} /* errors: inverted */
 header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px;background:#fff;border-bottom:1px solid #000}
 .title{font:inherit;width:260px}
 .base{margin:0;padding:6px 8px;border-bottom:1px solid #000;word-break:break-all}
@@ -21,7 +30,7 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
 #grid>*{margin-inline:auto} /* centred; a column wider than the window overflows to the right only */
 /* Two columns (class set when two cards fit, see fitsTwo): 2 cards + 16px gap + 2 x 16px padding. */
 #grid.two{display:grid;grid-template-columns:var(--cw) var(--cw);column-gap:16px;justify-content:center;align-items:start}
-.warn-pages{margin:8px 16px 0}
+.warn-pages{margin:8px 16px 0;color:#c00} /* the page-count warning is the one red element */
 .card{box-sizing:border-box;width:var(--cw);padding:8px;background:#fff;border:1px solid #000}
 .card.sel{outline:2px solid #000}
 .card:not(.sel){opacity:.6}
@@ -41,6 +50,7 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
 .rs{position:absolute;right:0;bottom:0;width:10px;height:10px;cursor:nwse-resize;background:#000;opacity:0}
 .item.sel .rs,.item:hover .rs{opacity:1}
 .txt{width:100%;height:100%;padding:8px 3px 2px;box-sizing:border-box;outline:none;overflow:hidden;white-space:pre-wrap;font-family:inherit;line-height:1.25}
+.txt:focus{outline:1px solid #000;outline-offset:-1px}
 .fs{position:absolute;left:2px;bottom:2px;display:flex;gap:2px;opacity:0}
 .item:hover .fs,.item:focus-within .fs{opacity:1}
 .fs button{font-size:10px;line-height:14px;padding:0 4px}
@@ -124,8 +134,23 @@ function el(tag, props = {}, ...kids) {
   e.append(...kids.filter((k) => k != null && k !== false));
   return e;
 }
-const status = (msg) => { $('#status').textContent = msg; $('#startStatus').textContent = msg; };
-const fail = (e) => { console.error(e); status('Error: ' + e.message); };
+// bad = an error (shown inverted); other messages are bold with a border.
+const status = (msg, bad = false) => {
+  for (const id of ['#status', '#startStatus']) { $(id).textContent = msg; $(id).classList.toggle('bad', bad); }
+};
+const fail = (e) => { console.error(e); status('Error: ' + e.message, true); };
+
+// Inline SVG icons (stroke is currentColor, so they follow the text colour). label = accessible name.
+const ICONS = {
+  hand: '<path d="M6 21L4 16C3.4 14.6 3.6 13.2 4.7 12.6C5.8 12 6.8 12.6 7.5 13.5L8 14.2V5.5C8 4.7 8.7 4 9.5 4C10.3 4 11 4.7 11 5.5V11V3.5C11 2.7 11.7 2 12.5 2C13.3 2 14 2.7 14 3.5V11V4.5C14 3.7 14.7 3 15.5 3C16.3 3 17 3.7 17 4.5V11V6.5C17 5.7 17.7 5 18.5 5C19.3 5 20 5.7 20 6.5V15C20 18.3 17.8 21 14.5 21Z"/>',
+  trash: '<path d="M4 6H20M9 6V4H15V6M6 6L7 20H17L18 6M10 10V17M14 10V17"/>',
+};
+function icon(name, label = null) {
+  const t = document.createElement('template');
+  const a = label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"';
+  t.innerHTML = `<svg class="icon" viewBox="0 0 24 24" ${a} focusable="false">${ICONS[name]}</svg>`;
+  return t.content.firstElementChild;
+}
 
 // ---------- server API (see server.py) ----------
 
@@ -162,7 +187,7 @@ function persist() {
   inflight++;
   chain = chain
     .then(() => write(name, text, gen))
-    .catch((e) => status('Save failed: ' + e.message))
+    .catch((e) => status('Save failed: ' + e.message, true))
     .finally(() => { inflight--; applyPending(); });
 }
 
@@ -503,10 +528,10 @@ function pageCard(p, i) {
         class: 'handle', draggable: 'true', title: 'Drag to reorder',
         ondragstart: (e) => { dragPageId = p.id; e.dataTransfer.setData('text/plain', p.id); },
         ondragend: () => { dragPageId = null; },
-      }, '✋'),
+      }, icon('hand', 'Drag to reorder')),
       el('span', { class: 'pnum' }, String(i + 1)),
       el('input', { value: p.title, oninput: (e) => { p.title = e.target.value; save('page:' + p.id); } }),
-      el('button', { title: 'Delete page', 'aria-label': 'Delete page', onclick: () => deletePage(p) }, '🗑')),
+      el('button', { title: 'Delete page', 'aria-label': 'Delete page', onclick: () => deletePage(p) }, icon('trash'))),
     pageSurface(p, false));
 }
 
