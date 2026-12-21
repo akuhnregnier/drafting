@@ -38,3 +38,6 @@ jobs:
 
       - name: Base folder tests
         run: node tests/base.js
+
+      - name: Clipboard and drop tests
+        run: node tests/clipboard.js
