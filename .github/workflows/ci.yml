@@ -69,3 +69,6 @@ jobs:
       - name: Monochrome UI tests
         run: node tests/mono.js
 
+      - name: Text alignment tests
+        run: node tests/align.js
+
