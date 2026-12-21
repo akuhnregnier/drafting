@@ -33,6 +33,7 @@ Open the URL it prints (http://127.0.0.1:8765/) in any modern browser. An option
 - Each card has a hand icon at top left: drag it onto another page to reorder. The trash-can icon at top right deletes that page after a confirm. Pages that are not selected are dimmed.
 - Stacking: a later item is drawn on top. Select an item, then use "Z +" / "Z −" (one step) or "To front" / "To back" in the header, or Ctrl/Cmd+] and [ (with Shift: to the front or back). New, pasted and dropped items go on top.
 - Drag an item by its top strip; resize with the black corner handle. Click text to edit; copy and paste text as usual.
+- Selected text box or image: arrow keys move it 0.5% of the page per press, Shift+arrow 5% (visual direction, anchor-aware). Ignored while typing, in Preview, or with no item selected.
 - A text box's "L" and "R" buttons (next to A+ / A−, shown just outside the box on hover, selection or focus) align its text left or right; the active one is inverted. Left is the default.
 - With an image or text box selected, the header's "TL" / "TR" / "BL" / "BR" buttons set its anchor: the corner of the page it is placed from. Switching does not move the item. Resizing keeps the anchor corner fixed; dragging moves the item.
 - Page titles should not start with the page number (the page shows it): "Cover", not "1. Cover".
