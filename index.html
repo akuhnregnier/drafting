@@ -49,12 +49,21 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
 .grip{position:absolute;left:0;right:0;top:0;height:8px;cursor:move}
 .rs{position:absolute;right:0;bottom:0;width:10px;height:10px;cursor:nwse-resize;background:#000;opacity:0}
 .item.sel .rs,.item:hover .rs{opacity:1}
+/* The resize handle sits on the corner opposite the anchor (the one that moves when resized). */
+.item[data-anchor="tr"] .rs{left:0;right:auto;cursor:nesw-resize}
+.item[data-anchor="bl"] .rs{top:0;bottom:auto;cursor:nesw-resize}
+.item[data-anchor="br"] .rs{top:0;bottom:auto;left:0;right:auto}
 .txt{width:100%;height:100%;padding:8px 3px 2px;box-sizing:border-box;outline:none;overflow:hidden;white-space:pre-wrap;font-family:inherit;line-height:1.25}
 .txt:focus{outline:1px solid #000;outline-offset:-1px}
-.fs{position:absolute;left:2px;bottom:2px;display:flex;gap:2px;opacity:0}
-.item:hover .fs,.item:focus-within .fs{opacity:1}
+/* The strip sits just outside the box (below it; above it near the page bottom, see .low), so it never covers the text.
+   Hidden, it takes no clicks. */
+.fs{position:absolute;left:0;top:100%;display:flex;gap:2px;opacity:0;pointer-events:none}
+.item.low .fs{top:auto;bottom:100%}
+.item:hover .fs,.item:focus-within .fs,.item.sel .fs{opacity:1;pointer-events:auto}
 .fs button{font-size:10px;line-height:14px;padding:0 4px}
-.fs button.on{background:#000;color:#fff;font-weight:bold} /* active alignment: inverted */
+button.on{background:#000;color:#fff;font-weight:bold} /* active choice (alignment, anchor): inverted */
+#anchors{display:inline-flex;gap:2px}
+#anchors button{font-size:11px;padding:2px 5px}
 .item img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
 #grid.preview{display:block;padding:16px var(--side)}
 .spread{display:flex;justify-content:center;margin-bottom:16px}
@@ -83,6 +92,12 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
     <button id="zForward" disabled>Z +</button>
     <button id="zBack" disabled>To back</button>
     <button id="zFront" disabled>To front</button>
+    <span id="anchors">
+      <button data-anchor="tl" aria-label="Anchor top left" disabled>TL</button>
+      <button data-anchor="tr" aria-label="Anchor top right" disabled>TR</button>
+      <button data-anchor="bl" aria-label="Anchor bottom left" disabled>BL</button>
+      <button data-anchor="br" aria-label="Anchor bottom right" disabled>BR</button>
+    </span>
     <button id="undo" disabled>Undo</button>
     <button id="redo" disabled>Redo</button>
     <button id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button>
@@ -117,6 +132,12 @@ const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 const CQW_PER_PT = (25.4 / 72) / 148 * 100; // 1 pt as a percentage of the A5 page width
 const fontSizeOf = (it) => (Number.isFinite(it.fontSize) ? clamp(it.fontSize, 6, 72) : 12);
 const CLIP = 'application/x-drafting+json'; // clipboard type for copied items and pages
+// Anchor: the page corner that x and y are measured from (an inset in % to the same corner of the item).
+// Missing or unknown values are tl, but the file keeps whatever it has.
+const ANCHORS = ['tl', 'tr', 'bl', 'br'];
+const anchorOf = (it) => (ANCHORS.includes(it.anchor) ? it.anchor : 'tl');
+const anchorRight = (a) => a[1] === 'r';
+const anchorBottom = (a) => a[0] === 'b';
 
 let dirName = null;    // name of the open project directory (server-side)
 let project = null;    // in-memory project.json
@@ -512,11 +533,19 @@ function setPreview(on) {
   if (project) render();
 }
 
+// Places an item from its anchor corner: x and y are insets from that page corner.
 function setPos(box, it) {
-  box.style.left = it.x + '%';
-  box.style.top = it.y + '%';
+  const a = anchorOf(it);
+  const right = anchorRight(a), bottom = anchorBottom(a);
+  box.style.left = right ? 'auto' : it.x + '%';
+  box.style.right = right ? it.x + '%' : 'auto';
+  box.style.top = bottom ? 'auto' : it.y + '%';
+  box.style.bottom = bottom ? it.y + '%' : 'auto';
   box.style.width = it.w + '%';
   box.style.height = it.h + '%';
+  box.dataset.anchor = a;
+  const top = bottom ? 100 - it.y - it.h : it.y;
+  box.classList.toggle('low', top + it.h > 85); // near the page bottom the text strip opens upwards
 }
 
 // Edit grid: the card takes its booklet slot. Only the wide (two-column) grid uses the placement;
@@ -607,15 +636,19 @@ function startDrag(e, p, it, box, mode) {
   const pr = box.parentElement.getBoundingClientRect();
   const sx = e.clientX, sy = e.clientY;
   const [ox, oy, ow, oh] = [it.x, it.y, it.w, it.h];
+  // An inset from the right or bottom edge moves the other way when the item moves right or down.
+  const a = anchorOf(it);
+  const fx = anchorRight(a) ? -1 : 1, fy = anchorBottom(a) ? -1 : 1;
   const move = (ev) => {
     const dx = ((ev.clientX - sx) / pr.width) * 100;
     const dy = ((ev.clientY - sy) / pr.height) * 100;
     if (mode === 'move') {
-      it.x = r1(clamp(ox + dx, 0, 100 - it.w));
-      it.y = r1(clamp(oy + dy, 0, 100 - it.h));
+      it.x = r1(clamp(ox + fx * dx, 0, 100 - it.w));
+      it.y = r1(clamp(oy + fy * dy, 0, 100 - it.h));
     } else {
-      it.w = r1(clamp(ow + dx, 3, 100 - it.x));
-      it.h = r1(clamp(oh + dy, 3, 100 - it.y));
+      // The anchor corner stays fixed; the handle is on the opposite corner and grows the item away from it.
+      it.w = r1(clamp(ow + fx * dx, 3, 100 - it.x));
+      it.h = r1(clamp(oh + fy * dy, 3, 100 - it.y));
     }
     setPos(box, it);
   };
@@ -676,6 +709,30 @@ function selectPage(pageId, itemId = null) {
   // Stacking buttons act on the selected item, so they are disabled without one (and in Preview).
   const onItem = !!curPage() && !!selItem && !previewing;
   for (const id of ['zBackward', 'zForward', 'zBack', 'zFront']) $('#' + id).disabled = !onItem;
+  // Anchor selector: acts on the selected item and shows its anchor as the inverted choice.
+  const item = onItem ? curPage().items.find((i) => i.id === selItem) : null;
+  for (const b of document.querySelectorAll('#anchors button')) {
+    const on = !!item && anchorOf(item) === b.dataset.anchor;
+    b.disabled = !item;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
+}
+
+// Anchor selector: changes the anchor of the selected item and recomputes x and y, so the item does not move.
+function setAnchor(target) {
+  const p = curPage();
+  const it = p?.items.find((i) => i.id === selItem);
+  if (!it || previewing || (anchorOf(it) === target && it.anchor === target)) return;
+  const cur = anchorOf(it);
+  const left = anchorRight(cur) ? 100 - it.x - it.w : it.x;
+  const top = anchorBottom(cur) ? 100 - it.y - it.h : it.y;
+  it.anchor = target;
+  it.x = r1(anchorRight(target) ? 100 - left - it.w : left);
+  it.y = r1(anchorBottom(target) ? 100 - top - it.h : top);
+  setPos(document.querySelector(`.item[data-id="${it.id}"]`), it);
+  selectPage(p.id, it.id);
+  save();
 }
 
 const curPage = () => project.pages.find((p) => p.id === selPage);
@@ -845,7 +902,14 @@ function pasteClip(c) {
   }
   const [it] = normalizeProject({ pages: [{ items: [c.item] }] }).project.pages[0].items;
   if (!it || !p) return;
-  addItem(p, { ...it, id: uid(), x: r1(clamp(it.x + 3, 0, 100 - it.w)), y: r1(clamp(it.y + 3, 0, 100 - it.h)) });
+  // The copy is 3% further down and right on the page, whichever corner it is anchored to.
+  const a = anchorOf(it);
+  addItem(p, {
+    ...it,
+    id: uid(),
+    x: r1(clamp(it.x + (anchorRight(a) ? -3 : 3), 0, 100 - it.w)),
+    y: r1(clamp(it.y + (anchorBottom(a) ? -3 : 3), 0, 100 - it.h)),
+  });
 }
 
 // Mouse position as percent of a page element (may fall outside the page; placeAt clamps it).
@@ -999,6 +1063,7 @@ $('#zForward').addEventListener('click', () => stackItem('forward'));
 $('#zBackward').addEventListener('click', () => stackItem('backward'));
 $('#zFront').addEventListener('click', () => stackItem('front'));
 $('#zBack').addEventListener('click', () => stackItem('back'));
+for (const b of document.querySelectorAll('#anchors button')) b.addEventListener('click', () => setAnchor(b.dataset.anchor));
 $('#undo').addEventListener('click', undo);
 $('#redo').addEventListener('click', redo);
 $('#preview').addEventListener('click', () => setPreview(!previewing));
