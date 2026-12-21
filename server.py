@@ -157,6 +157,8 @@ class Handler(BaseHTTPRequestHandler):
             if segs[:2] != ['', 'api']:
                 raise HttpError(404, 'not found')
             rest = segs[2:]
+            if rest == ['base'] and method == 'GET':
+                return self.send_json({'path': str(ROOT)})
             if rest == ['projects'] and method == 'GET':
                 return self.send_json(list_projects())
             if rest == ['projects'] and method == 'POST':
