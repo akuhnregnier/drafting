@@ -8,12 +8,14 @@ Run from the directory that should hold the projects:
 Each project is a sub-directory of the working directory containing project.json,
 images/ and CLAUDE.md. Listens on 127.0.0.1 only. Standard library only.
 """
+import hashlib
 import itertools
 import json
 import os
 import re
 import secrets
 import sys
+import threading
 import traceback
 import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -28,6 +30,9 @@ PROJECT_FILE = 'project.json'
 MAX_JSON = 20 * 1024 * 1024
 MAX_IMAGE = 50 * 1024 * 1024
 IMAGE_NAME = re.compile(r'[A-Za-z0-9_-]{1,80}\.(png|jpe?g|gif|webp|bmp|avif)', re.IGNORECASE)
+JSON_TYPE = 'application/json; charset=utf-8'
+# Serialises the If-Match check and the write of project.json, so two saves cannot both pass the check.
+WRITE_LOCK = threading.Lock()
 IMAGE_TYPES = {
     'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'gif': 'image/gif',
     'webp': 'image/webp', 'bmp': 'image/bmp', 'avif': 'image/avif',
@@ -78,9 +83,19 @@ def image_path(project, name):
 
 
 def write_atomic(path, data):
+    """Write to a temp file in the same folder, then rename over the target (readers see old or new, never half)."""
     tmp = path.with_name(f'.{path.name}.{secrets.token_hex(4)}.tmp')
-    tmp.write_bytes(data)
-    os.replace(tmp, path)
+    try:
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def version_of(data):
+    """Version token of a project.json: a hash of its bytes, so any external rewrite changes it."""
+    return hashlib.sha256(data).hexdigest()[:32]
 
 
 def list_projects():
@@ -151,15 +166,24 @@ class Handler(BaseHTTPRequestHandler):
                     raise HttpError(400, 'title is required')
                 return self.send_json(create_project(title.strip()[:200]), 201)
             if len(rest) == 2 and rest[0] == 'project' and method == 'GET':
-                return self.send_bytes((existing_project(rest[1]) / PROJECT_FILE).read_bytes(),
-                                       'application/json; charset=utf-8')
+                body = (existing_project(rest[1]) / PROJECT_FILE).read_bytes()
+                return self.send_bytes(body, JSON_TYPE, headers=[('ETag', f'"{version_of(body)}"')])
+            if len(rest) == 3 and rest[0] == 'project' and rest[2] == 'version' and method == 'GET':
+                body = (existing_project(rest[1]) / PROJECT_FILE).read_bytes()
+                return self.send_json({'version': version_of(body)})
             if len(rest) == 2 and rest[0] == 'project' and method == 'PUT':
                 project = existing_project(rest[1])
                 data = self.read_json()
                 if not isinstance(data.get('pages'), list):
                     raise HttpError(400, 'project.json needs a pages array')
-                write_atomic(project / PROJECT_FILE, json.dumps(data, indent=2, ensure_ascii=False).encode('utf-8'))
-                return self.send_json({'ok': True})
+                text = json.dumps(data, indent=2, ensure_ascii=False).encode('utf-8')
+                expected = self.headers.get('If-Match')  # optional; when sent, it must name the current version
+                with WRITE_LOCK:
+                    current = version_of((project / PROJECT_FILE).read_bytes())
+                    if expected is not None and expected.strip().strip('"') != current:
+                        return self.send_json({'error': 'version conflict', 'version': current}, 409)
+                    write_atomic(project / PROJECT_FILE, text)
+                return self.send_json({'ok': True, 'version': version_of(text)})
             if len(rest) == 4 and rest[0] == 'project' and rest[2] == 'images':
                 project = existing_project(rest[1])
                 if method == 'GET':
@@ -212,14 +236,16 @@ class Handler(BaseHTTPRequestHandler):
         return data
 
     def send_json(self, obj, status=200):
-        self.send_bytes(json.dumps(obj).encode('utf-8'), 'application/json; charset=utf-8', status)
+        self.send_bytes(json.dumps(obj).encode('utf-8'), JSON_TYPE, status)
 
-    def send_bytes(self, body, ctype, status=200):
+    def send_bytes(self, body, ctype, status=200, headers=()):
         self.send_response(status)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
+        for name, value in headers:
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
