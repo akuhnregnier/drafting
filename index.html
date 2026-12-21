@@ -71,13 +71,13 @@ const r1 = (v) => Math.round(v * 10) / 10;
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 const CQW_PER_PT = (25.4 / 72) / 148 * 100; // 1 pt as a percentage of the A5 page width
 const fontSizeOf = (it) => (Number.isFinite(it.fontSize) ? clamp(it.fontSize, 6, 72) : 12);
+const CLIP = 'application/x-drafting+json'; // clipboard type for copied items and pages
 
 let dirName = null;    // name of the open project directory (server-side)
 let project = null;    // in-memory project.json
 let selPage = null;    // selected page id
 let selItem = null;    // selected item id
 let dragPageId = null; // page being dragged in the grid
-let clip = null;       // internal page clipboard (JSON string)
 let gestureDepth = 0;  // item move/resize gestures in progress
 
 function el(tag, props = {}, ...kids) {
@@ -200,8 +200,13 @@ function normalizeProject(raw) {
 // True while the user is typing in or dragging something; external renders wait until this ends.
 function editing() {
   if (gestureDepth > 0 || dragPageId !== null) return true;
+  return $('#app').contains(document.activeElement) && typing();
+}
+
+// True when the focus is in a text box or input, so keys and clipboard events belong to the text.
+function typing() {
   const a = document.activeElement;
-  return !!a && $('#app').contains(a) && (a.isContentEditable || a.matches('input, textarea'));
+  return !!a && (a.isContentEditable || a.matches('input, textarea'));
 }
 
 // Adopts a version of project.json read from the server. Saves are paused until it is in place.
@@ -331,11 +336,15 @@ function pageCard(p) {
   return el('div', {
     class: 'card',
     'data-id': p.id,
-    ondragover: (e) => { if (dragPageId) e.preventDefault(); },
+    ondragover: (e) => { if (dragPageId || hasDropData(e)) e.preventDefault(); },
     ondrop: (e) => {
       e.preventDefault();
-      if (dragPageId) movePage(dragPageId, project.pages.indexOf(p));
-      dragPageId = null;
+      if (dragPageId) {
+        movePage(dragPageId, project.pages.indexOf(p));
+        dragPageId = null;
+      } else {
+        dropOn(p, e);
+      }
     },
     onpointerdown: (e) => selectPage(p.id, e.target.closest('.item')?.dataset.id ?? null),
   },
@@ -350,9 +359,7 @@ function pageCard(p) {
       btn('Up', () => movePage(p.id, project.pages.indexOf(p) - 1)),
       btn('Down', () => movePage(p.id, project.pages.indexOf(p) + 1)),
       btn('Dup', () => duplicatePage(p)),
-      btn('Copy', () => copyPage(p)),
-      btn('Paste', () => pastePage(p)),
-      btn('+Text', () => { selectPage(p.id); addItem(p, { id: uid(), type: 'text', text: 'Text', fontSize: 12, ...ITEM_DEFAULT }); }),
+      btn('+Text', () => addTextBox('Text', p)),
       btn('+Image', () => { selectPage(p.id); $('#imgfile').click(); }),
       btn('Delete', () => deletePage(p))),
     el('div', { class: 'page' }, ...p.items.map((it) => itemEl(p, it))));
@@ -387,8 +394,9 @@ function itemEl(p, it) {
 // Drag (move) or resize an item by its grip / corner handle. Pointer events on window
 // so the gesture keeps working when the pointer leaves the item.
 function startDrag(e, p, it, box, mode) {
-  e.preventDefault();
+  e.preventDefault(); // keeps focus where it is, so the grip must drop any text box focus itself
   e.stopPropagation();
+  document.activeElement?.blur();
   selectPage(p.id, it.id);
   const pr = box.parentElement.getBoundingClientRect();
   const sx = e.clientX, sy = e.clientY;
@@ -460,8 +468,14 @@ function addItem(p, it) {
   save();
 }
 
-async function addImage(file) {
-  const p = curPage();
+// Top-left corner of a w x h item: centred on a drop point (percent of the page), or the default spot.
+function placeAt(pos, w, h) {
+  const x = pos ? pos.x - w / 2 : ITEM_DEFAULT.x;
+  const y = pos ? pos.y - h / 2 : ITEM_DEFAULT.y;
+  return { x: r1(clamp(x, 0, 100 - w)), y: r1(clamp(y, 0, 100 - h)), w, h };
+}
+
+async function addImage(file, p = curPage(), pos = null) {
   if (!p) return status('Select a page first');
   const bmp = await createImageBitmap(file);
   const ext = (file.name.match(/\.(\w+)$/)?.[1] || file.type.split('/')[1] || 'png').toLowerCase();
@@ -472,7 +486,12 @@ async function addImage(file) {
   const w = 50;
   const h = r1(w * PAGE_RATIO * (bmp.height / bmp.width));
   bmp.close();
-  addItem(p, { id: uid(), type: 'image', src, x: r1((100 - w) / 2), y: 10, w, h });
+  addItem(p, { id: uid(), type: 'image', src, ...placeAt(pos, w, h) });
+}
+
+function addTextBox(text, p = curPage(), pos = null) {
+  if (!p) return status('Select a page first');
+  addItem(p, { id: uid(), type: 'text', text, fontSize: 12, ...placeAt(pos, ITEM_DEFAULT.w, ITEM_DEFAULT.h) });
 }
 
 function pasteText(e) {
@@ -507,6 +526,10 @@ function duplicatePage(p) {
 
 function deletePage(p) {
   if (!confirm(`Delete "${p.title}"?`)) return;
+  removePage(p);
+}
+
+function removePage(p) {
   project.pages = project.pages.filter((x) => x !== p);
   if (!project.pages.length) project.pages.push(newPage('Page 1'));
   render();
@@ -524,42 +547,95 @@ function movePage(id, to) {
   save();
 }
 
-async function copyPage(p) {
-  clip = JSON.stringify({ drafting: 'page', page: p });
-  try { await navigator.clipboard.writeText(clip); } catch { /* the internal clipboard still works */ }
+// ---------- clipboard and drag and drop ----------
+
+// Copied data: {drafting:'item', item} or {drafting:'page', page}. Text/plain carries the same
+// JSON for pages, so a page copied in another browser tab can still be pasted here.
+function parseDrafting(text) {
+  try {
+    const d = JSON.parse(text);
+    return d?.drafting === 'item' || d?.drafting === 'page' ? d : null;
+  } catch { return null; }
 }
 
-async function pastePage(p) {
-  let text = null;
-  try { text = await navigator.clipboard.readText(); } catch { /* fall back to internal clipboard */ }
-  const parse = (t) => {
-    try {
-      const d = JSON.parse(t);
-      return d?.drafting === 'page' ? normalizeProject({ pages: [d.page] })?.project.pages[0] : null;
-    } catch { return null; }
-  };
-  const page = [text, clip].map(parse).find(Boolean); // clipboard text may be anything; fill in defaults
-  if (!page) return status('Nothing to paste: copy a page first');
-  insertPage(clonePage(page), project.pages.indexOf(p) + 1);
+// What Copy and Cut take: the selected item, else the selected page.
+function selectedClip() {
+  const p = curPage();
+  if (!p) return null;
+  const it = p.items.find((i) => i.id === selItem);
+  return it ? { drafting: 'item', item: structuredClone(it) } : { drafting: 'page', page: structuredClone(p) };
+}
+
+function clipText(c) {
+  if (c.drafting === 'page') return JSON.stringify(c);
+  return c.item.type === 'text' ? c.item.text : c.item.src;
+}
+
+function onClipboardOut(e, cut) {
+  if (!project || typing()) return; // inside a text box the native copy stays
+  const c = selectedClip();
+  if (!c) return;
+  e.preventDefault();
+  e.clipboardData.setData(CLIP, JSON.stringify(c));
+  e.clipboardData.setData('text/plain', clipText(c));
+  if (!cut) return;
+  if (c.drafting === 'item') deleteItem();
+  else removePage(curPage());
+}
+
+// Pastes a copied item (onto the current page, a little off the original) or page (after the current one).
+// Pasted data is normalised like a project file, so every copy gets fresh ids.
+function pasteClip(c) {
+  const p = curPage();
+  if (c.drafting === 'page') {
+    const [page] = normalizeProject({ pages: [c.page] }).project.pages;
+    if (page) insertPage(clonePage(page), project.pages.indexOf(p) + 1);
+    return;
+  }
+  const [it] = normalizeProject({ pages: [{ items: [c.item] }] }).project.pages[0].items;
+  if (!it) return;
+  addItem(p, { ...it, id: uid(), x: r1(clamp(it.x + 3, 0, 100 - it.w)), y: r1(clamp(it.y + 3, 0, 100 - it.h)) });
+}
+
+const hasDropData = (e) => [...(e.dataTransfer?.types || [])].some((t) => t === 'Files' || t === 'text/plain');
+
+// Image files become image items, dropped text becomes a text box; both are centred on the drop point.
+function dropOn(p, e) {
+  const box = e.currentTarget.querySelector('.page').getBoundingClientRect();
+  const pos = { x: ((e.clientX - box.left) / box.width) * 100, y: ((e.clientY - box.top) / box.height) * 100 };
+  const images = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith('image/'));
+  if (images.length) {
+    for (const f of images) addImage(f, p, pos).catch(fail);
+    return;
+  }
+  const text = e.dataTransfer?.getData('text/plain');
+  if (text) addTextBox(text, p, pos);
 }
 
 // ---------- global handlers ----------
 
+document.addEventListener('copy', (e) => onClipboardOut(e, false));
+document.addEventListener('cut', (e) => onClipboardOut(e, true));
+
 document.addEventListener('paste', (e) => {
-  const a = document.activeElement;
-  if (!project || a.isContentEditable || a.matches('input, textarea')) return;
-  const item = [...(e.clipboardData?.items || [])].find((i) => i.kind === 'file' && i.type.startsWith('image/'));
-  if (!item) return;
+  if (!project || typing() || !e.clipboardData) return; // inside a text box the paste stays native
+  const data = e.clipboardData;
+  const c = parseDrafting(data.getData(CLIP)) || parseDrafting(data.getData('text/plain'));
+  const image = [...data.files].find((f) => f.type.startsWith('image/'));
+  const text = data.getData('text/plain');
+  if (!c && !image && !text) return;
   e.preventDefault();
-  addImage(item.getAsFile()).catch(fail);
+  if (c) pasteClip(c);
+  else if (image) addImage(image).catch(fail);
+  else addTextBox(text);
 });
 
 document.addEventListener('keydown', (e) => {
-  const a = document.activeElement;
-  if ((e.key === 'Delete' || e.key === 'Backspace') && selItem && !a.isContentEditable && !a.matches('input, textarea, button')) {
-    e.preventDefault();
-    deleteItem();
-  }
+  if (!project || typing() || document.activeElement.matches('button')) return;
+  if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+  e.preventDefault();
+  if (selItem) deleteItem();
+  else if (selPage) deletePage(curPage());
 });
 
 $('#title').addEventListener('input', (e) => { project.title = e.target.value; save(); });
