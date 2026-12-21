@@ -60,6 +60,18 @@ my-project/
 
 See `example-project/` for a complete example.
 
+## Agent editing
+
+An agent (or you, in a text editor) can change `project.json` directly while the browser has the project open:
+
+- The browser polls the project about every 500 ms and re-renders within about 1 s of a change. It waits while you are typing in or dragging something, then shows the external version.
+- Saves send the version they were based on. If the file changed in between, the server answers 409 and the browser shows the external version, so the last writer does not silently overwrite the other.
+- The loader is tolerant. Missing ids and fields get defaults (page title "Page N", text `fontSize` 12, box x 10, y 10, w 60, h 15), and the browser writes the filled-in file back. Unknown fields are kept. Invalid or partial JSON is ignored until it becomes valid again.
+- Write files atomically (temp file in the same folder, then rename over `project.json`), so the browser never reads half a file.
+- Images: copy the file into `images/` and reference it as `"src": "images/<file>"`.
+
+`CLAUDE.md` in each project folder gives agents the format and examples. The template is `CLAUDE.template.md`.
+
 ## Limitations
 
 - Single A5 pages only. No A4 sheets, spreads or imposition (out of scope).

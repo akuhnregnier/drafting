@@ -1,21 +1,42 @@
 # Drafting project
 
-This folder is an A5 flyer/booklet draft made with the Drafting tool (index.html).
+This folder is an A5 flyer/booklet draft made with the Drafting tool (server.py + browser).
 Each page is a single A5 portrait page (148 x 210 mm).
 
 ## Files
-- project.json: the whole project. It is the source of truth. Keep it valid JSON.
+- project.json: the whole project and the source of truth. Keep it valid JSON.
 - images/: image files referenced by image items.
 - CLAUDE.md: this file.
 
-## project.json
+## Live editing
+You can edit project.json directly. A browser showing this project polls about every 500 ms and shows your change within about 1 s. Changes are not shown while someone is typing in or dragging an item, so they appear once that stops.
+
+Write atomically: write `.project.json.tmp` in this folder, then rename it over `project.json`. A plain write can be read half-done.
+
+## Defaults
+Missing fields are filled in when the browser loads the file. Unknown fields are kept.
+- ids: generated when missing (pages and items).
+- page title: "Page N". Project title: "".
+- text item: fontSize 12 (pt).
+- item box: x 10, y 10, w 60, h 15 (percent of the page).
+
+## Examples
+Add a page (inside "pages"):
+{"title": "Back", "items": [{"type": "text", "text": "Hello"}]}
+
+Add a text item (inside a page's "items"):
+{"type": "text", "text": "Open day", "fontSize": 20, "x": 8, "y": 30, "w": 84, "h": 14}
+
+Add an image: copy the file to images/photo.jpg, then add (inside "items"):
+{"type": "image", "src": "images/photo.jpg", "x": 10, "y": 10, "w": 50, "h": 30}
+
+## project.json shape
 {
   "title": string,
   "version": 1,
   "pages": [                      // array order = page order
     {
-      "id": string,
-      "title": string,
+      "id": string, "title": string,
       "items": [                  // array order = stacking order (later is on top)
         {"id": string, "type": "text", "text": string, "fontSize": number, "x": number, "y": number, "w": number, "h": number},
         {"id": string, "type": "image", "src": "images/<file>", "x": number, "y": number, "w": number, "h": number}
@@ -25,7 +46,7 @@ Each page is a single A5 portrait page (148 x 210 mm).
 }
 
 Coordinates: x and w are percentages of the page width; y and h are percentages of the page height (0-100). Origin is the top-left corner.
-Text: plain text only, no formatting. fontSize is in pt (points), 6 to 72, default 12, measured against the 148 mm page width so it scales with the preview. A missing fontSize means 12.
+Text: plain text only, no formatting. fontSize is in pt, 6 to 72, measured against the 148 mm page width so it scales with the preview.
 
 ## Status
 Drafts are rough sketches, not final content. Wording, layout and images may change.
