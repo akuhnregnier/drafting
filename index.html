@@ -37,6 +37,12 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
 .item:hover .fs,.item:focus-within .fs{opacity:1}
 .fs button{font-size:10px;line-height:14px;padding:0 4px}
 .item img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#grid.preview{display:block;padding:16px}
+.spread{display:flex;justify-content:center;margin-bottom:16px}
+.leaf{width:300px}
+.leaf .page,.leaf .slot{box-sizing:border-box}
+.ptitle{min-height:1.4em}
+.slot{aspect-ratio:148/210}
 </style>
 </head>
 <body>
@@ -55,6 +61,7 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
     <button id="delItem">Delete item</button>
     <button id="undo" disabled>Undo</button>
     <button id="redo" disabled>Redo</button>
+    <button id="preview">Preview</button>
     <button id="projects">All projects</button>
     <span id="status" class="warn"></span>
   </header>
@@ -349,8 +356,39 @@ async function backToList() {
 // ---------- rendering ----------
 
 function render() {
-  $('#grid').replaceChildren(...project.pages.map(pageCard));
+  const preview = previewing;
+  $('#grid').classList.toggle('preview', preview);
+  $('#grid').replaceChildren(...(preview ? bookletRows() : project.pages.map(pageCard)));
   selectPage(selPage, selItem);
+}
+
+// ---------- preview (read-only booklet) ----------
+
+// Preview mode: pages as a bound booklet reads. Page 1 sits on the right; then (2,3), (4,5)...
+// The left side of the first row and of a last row with no partner is an empty slot.
+let previewing = false;
+function bookletRows() {
+  const slots = [null, ...project.pages]; // null = the blank left side of row 1
+  const rows = [];
+  for (let i = 0; i < slots.length; i += 2) {
+    rows.push(el('div', { class: 'spread' }, leafOf(slots[i]), leafOf(slots[i + 1])));
+  }
+  return rows;
+}
+
+function leafOf(p) {
+  if (!p) return el('div', { class: 'leaf' }, el('div', { class: 'ptitle' }), el('div', { class: 'slot' }));
+  return el('div', { class: 'leaf' }, el('div', { class: 'ptitle' }, p.title), pageSurface(p, true));
+}
+
+function setPreview(on) {
+  previewing = on;
+  $('#preview').textContent = on ? 'Edit' : 'Preview';
+  $('#pagebar').hidden = on;
+  $('#title').readOnly = on;
+  $('#delItem').disabled = on;
+  refreshHistory();
+  if (project) render();
 }
 
 function setPos(box, it) {
@@ -384,32 +422,43 @@ function pageCard(p) {
       }, '✋'),
       el('input', { value: p.title, oninput: (e) => { p.title = e.target.value; save('page:' + p.id); } }),
       el('button', { title: 'Delete page', 'aria-label': 'Delete page', onclick: () => deletePage(p) }, '🗑')),
-    el('div', {
-      class: 'page',
-      // Double-click on empty page: a new text box at that point, ready to type in.
-      ondblclick: (e) => { if (e.target === e.currentTarget) addTextBox('', p, pointIn(e.currentTarget, e)); },
-    }, ...p.items.map((it) => itemEl(p, it))));
+    pageSurface(p, false));
 }
 
-function itemEl(p, it) {
+// The A5 page with its items. readonly (preview) omits every editing affordance.
+function pageSurface(p, readonly) {
+  return el('div', {
+    class: 'page',
+    // Double-click on empty page: a new text box at that point, ready to type in.
+    ...(readonly ? {} : { ondblclick: (e) => { if (e.target === e.currentTarget) addTextBox('', p, pointIn(e.currentTarget, e)); } }),
+  }, ...p.items.map((it) => itemEl(p, it, readonly)));
+}
+
+function itemEl(p, it, readonly = false) {
   // tabindex makes the item focusable, so a selected item (not its text) holds the keyboard focus.
-  const box = el('div', { class: 'item', 'data-id': it.id, tabindex: '-1' });
+  const box = el('div', { class: 'item', 'data-id': it.id, ...(readonly ? {} : { tabindex: '-1' }) });
   setPos(box, it);
   let content, fsBar = null;
   if (it.type === 'image') {
     content = el('img', { alt: '', onerror: (e) => { e.target.alt = 'missing file: ' + it.src; } });
     content.src = imageSrc(it.src);
   } else {
-    content = el('div', {
+    content = el('div', readonly ? { class: 'txt' } : {
       class: 'txt', contenteditable: 'plaintext-only', spellcheck: 'false',
       oninput: (e) => { it.text = e.target.innerText; scheduleSave(); },
       onblur: () => record(), // a typing session is one undo step
       onpaste: pasteText,
     }, it.text);
     content.style.fontSize = fontSizeOf(it) * CQW_PER_PT + 'cqw';
-    fsBar = el('div', { class: 'fs' },
-      el('button', { 'aria-label': 'Smaller text', onclick: () => changeFontSize(it, content, -2) }, 'A-'),
-      el('button', { 'aria-label': 'Larger text', onclick: () => changeFontSize(it, content, 2) }, 'A+'));
+    if (!readonly) {
+      fsBar = el('div', { class: 'fs' },
+        el('button', { 'aria-label': 'Smaller text', onclick: () => changeFontSize(it, content, -2) }, 'A-'),
+        el('button', { 'aria-label': 'Larger text', onclick: () => changeFontSize(it, content, 2) }, 'A+'));
+    }
+  }
+  if (readonly) {
+    box.append(content);
+    return box;
   }
   box.append(
     el('div', { class: 'grip', onpointerdown: (e) => startDrag(e, p, it, box, 'move') }),
@@ -602,7 +651,7 @@ function clipText(c) {
 }
 
 function onClipboardOut(e, cut) {
-  if (!project || typing()) return; // inside a text box the native copy stays
+  if (!project || previewing || typing()) return; // inside a text box the native copy stays
   const c = selectedClip();
   if (!c) return;
   e.preventDefault();
@@ -687,8 +736,8 @@ const undo = () => travel(hist.undo, hist.redo);
 const redo = () => travel(hist.redo, hist.undo);
 
 function refreshHistory() {
-  $('#undo').disabled = !project || !hist.undo.length;
-  $('#redo').disabled = !project || !hist.redo.length;
+  $('#undo').disabled = !project || previewing || !hist.undo.length;
+  $('#redo').disabled = !project || previewing || !hist.redo.length;
 }
 
 // ---------- global handlers ----------
@@ -696,8 +745,12 @@ function refreshHistory() {
 document.addEventListener('copy', (e) => onClipboardOut(e, false));
 document.addEventListener('cut', (e) => onClipboardOut(e, true));
 
+// Preview accepts no drops: cancel the browser's default (opening a dropped file) and show no drop cursor.
+document.addEventListener('dragover', (e) => { if (previewing) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; } });
+document.addEventListener('drop', (e) => { if (previewing) e.preventDefault(); });
+
 document.addEventListener('paste', (e) => {
-  if (!project || typing() || !e.clipboardData) return; // inside a text box the paste stays native
+  if (!project || previewing || typing() || !e.clipboardData) return; // inside a text box the paste stays native
   const data = e.clipboardData;
   const c = parseDrafting(data.getData(CLIP)) || parseDrafting(data.getData('text/plain'));
   const image = [...data.files].find((f) => f.type.startsWith('image/'));
@@ -710,7 +763,7 @@ document.addEventListener('paste', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (!project) return;
+  if (!project || previewing) return; // read-only: no editing shortcuts
   const a = document.activeElement;
   if (e.key === 'Escape' && a.classList.contains('txt')) {
     // Leaves text editing; the item stays selected and focused, so Delete and Backspace act on it.
@@ -764,8 +817,9 @@ $('#addImage').addEventListener('click', onPage((p) => { selectPage(p.id); $('#i
 $('#delItem').addEventListener('click', deleteItem);
 $('#undo').addEventListener('click', undo);
 $('#redo').addEventListener('click', redo);
+$('#preview').addEventListener('click', () => setPreview(!previewing));
 // Clicking the empty grid background clears the page selection.
-$('#grid').addEventListener('pointerdown', (e) => { if (e.target === e.currentTarget) selectPage(null); });
+$('#grid').addEventListener('pointerdown', (e) => { if (!previewing && e.target === e.currentTarget) selectPage(null); });
 
 // Projects folder is fixed for this server run; show it so the user knows where projects go.
 api('/api/base').then((res) => res.json())
