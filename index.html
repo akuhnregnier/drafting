@@ -19,11 +19,12 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
 #grid{display:flex;flex-wrap:wrap;gap:16px;padding:16px;align-items:flex-start}
 .card{width:260px;padding:8px;background:#fff;border:1px solid #000}
 .card.sel{outline:2px solid #000}
+.card:not(.sel){opacity:.6}
 .pagehead{display:flex;gap:6px;align-items:center;margin-bottom:6px}
 .handle{cursor:grab;user-select:none}
 .pagehead input{flex:1;min-width:0;font:inherit}
-.tools{display:flex;flex-wrap:wrap;gap:3px;margin-bottom:6px}
-.tools button{font-size:11px;padding:2px 5px}
+#pagebar{display:flex;flex-wrap:wrap;gap:3px;padding:8px 16px 0}
+#pagebar button{font-size:11px;padding:2px 5px}
 .page{position:relative;width:100%;aspect-ratio:148/210;background:#fff;border:1px solid #000;overflow:hidden;container-type:inline-size}
 .item{position:absolute;border:1px dashed #888;box-sizing:border-box}
 .item:focus{outline:none}
@@ -51,11 +52,18 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
 <div id="app" hidden>
   <header>
     <input id="title" class="title" aria-label="Project title">
-    <button id="addPage">+ Page</button>
     <button id="delItem">Delete item</button>
     <button id="projects">All projects</button>
     <span id="status" class="warn"></span>
   </header>
+  <div id="pagebar">
+    <button id="addPage">+ Page</button>
+    <button id="dupPage">Duplicate</button>
+    <button id="leftPage">Move left</button>
+    <button id="rightPage">Move right</button>
+    <button id="addText">+Text</button>
+    <button id="addImage">+Image</button>
+  </div>
   <main id="grid"></main>
 </div>
 
@@ -91,7 +99,6 @@ function el(tag, props = {}, ...kids) {
   e.append(...kids.filter((k) => k != null && k !== false));
   return e;
 }
-const btn = (label, fn) => el('button', { onclick: fn }, label);
 const status = (msg) => { $('#status').textContent = msg; $('#startStatus').textContent = msg; };
 const fail = (e) => { console.error(e); status('Error: ' + e.message); };
 
@@ -324,6 +331,7 @@ async function backToList() {
 
 function render() {
   $('#grid').replaceChildren(...project.pages.map(pageCard));
+  selectPage(selPage, selItem);
 }
 
 function setPos(box, it) {
@@ -351,18 +359,12 @@ function pageCard(p) {
   },
     el('div', { class: 'pagehead' },
       el('span', {
-        class: 'handle', draggable: 'true',
+        class: 'handle', draggable: 'true', title: 'Drag to reorder',
         ondragstart: (e) => { dragPageId = p.id; e.dataTransfer.setData('text/plain', p.id); },
         ondragend: () => { dragPageId = null; },
-      }, 'Drag'),
-      el('input', { value: p.title, oninput: (e) => { p.title = e.target.value; save(); } })),
-    el('div', { class: 'tools' },
-      btn('Up', () => movePage(p.id, project.pages.indexOf(p) - 1)),
-      btn('Down', () => movePage(p.id, project.pages.indexOf(p) + 1)),
-      btn('Dup', () => duplicatePage(p)),
-      btn('+Text', () => addTextBox('Text', p)),
-      btn('+Image', () => { selectPage(p.id); $('#imgfile').click(); }),
-      btn('Delete', () => deletePage(p))),
+      }, '✋'),
+      el('input', { value: p.title, oninput: (e) => { p.title = e.target.value; save(); } }),
+      el('button', { title: 'Delete page', 'aria-label': 'Delete page', onclick: () => deletePage(p) }, '🗑')),
     el('div', {
       class: 'page',
       // Double-click on empty page: a new text box at that point, ready to type in.
@@ -448,6 +450,8 @@ function selectPage(pageId, itemId = null) {
   selItem = itemId;
   document.querySelectorAll('.card').forEach((c) => c.classList.toggle('sel', c.dataset.id === pageId));
   document.querySelectorAll('.item').forEach((i) => i.classList.toggle('sel', i.dataset.id === itemId));
+  // Page toolbar acts on the selected page, so it is disabled when there is none.
+  document.querySelectorAll('#pagebar button').forEach((b) => { b.disabled = !curPage(); });
 }
 
 const curPage = () => project.pages.find((p) => p.id === selPage);
@@ -599,7 +603,7 @@ function pasteClip(c) {
     return;
   }
   const [it] = normalizeProject({ pages: [{ items: [c.item] }] }).project.pages[0].items;
-  if (!it) return;
+  if (!it || !p) return;
   addItem(p, { ...it, id: uid(), x: r1(clamp(it.x + 3, 0, 100 - it.w)), y: r1(clamp(it.y + 3, 0, 100 - it.h)) });
 }
 
@@ -670,10 +674,18 @@ $('#imgfile').addEventListener('change', (e) => {
 });
 $('#new').addEventListener('click', () => newProject().catch(fail));
 $('#projects').addEventListener('click', () => backToList().catch(fail));
-$('#addPage').addEventListener('click', () => {
-  if (project) insertPage(newPage('Page ' + (project.pages.length + 1)), project.pages.length);
-});
+// Page toolbar: each action runs on the selected page (the buttons are disabled when there is none).
+const onPage = (fn) => () => { const p = curPage(); if (p) fn(p); };
+const pageIndex = (p) => project.pages.indexOf(p);
+$('#addPage').addEventListener('click', onPage((p) => insertPage(newPage('Page ' + (project.pages.length + 1)), pageIndex(p) + 1)));
+$('#dupPage').addEventListener('click', onPage(duplicatePage));
+$('#leftPage').addEventListener('click', onPage((p) => movePage(p.id, pageIndex(p) - 1)));
+$('#rightPage').addEventListener('click', onPage((p) => movePage(p.id, pageIndex(p) + 1)));
+$('#addText').addEventListener('click', onPage((p) => addTextBox('Text', p)));
+$('#addImage').addEventListener('click', onPage((p) => { selectPage(p.id); $('#imgfile').click(); }));
 $('#delItem').addEventListener('click', deleteItem);
+// Clicking the empty grid background clears the page selection.
+$('#grid').addEventListener('pointerdown', (e) => { if (e.target === e.currentTarget) selectPage(null); });
 
 // Projects folder is fixed for this server run; show it so the user knows where projects go.
 api('/api/base').then((res) => res.json())
