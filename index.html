@@ -28,6 +28,9 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
 .pagehead{display:flex;gap:6px;align-items:center;margin-bottom:6px}
 .handle{cursor:grab;user-select:none}
 .pagehead input{flex:1;min-width:0;font:inherit}
+.pnum{font-variant-numeric:tabular-nums} /* page number: derived from position, fixed size (not zoomed) */
+.pagehead .pnum{flex:none}
+.leaf .pnum{margin-bottom:2px}
 #pagebar{display:flex;flex-wrap:wrap;gap:3px;padding:8px 16px 0}
 #pagebar button{font-size:11px;padding:2px 5px}
 .page{box-sizing:border-box;position:relative;width:100%;aspect-ratio:148/210;background:#fff;border:1px solid #000;overflow:hidden;container-type:inline-size}
@@ -452,8 +455,11 @@ function bookletRows(two) {
 
 function leafOf(p) {
   if (!p) return el('div', { class: 'leaf' }, el('div', { class: 'ptitle' }), el('div', { class: 'slot' }));
-  return el('div', { class: 'leaf' }, el('div', { class: 'ptitle' }, p.title), pageSurface(p, true));
+  return el('div', { class: 'leaf' }, pageNumber(p), el('div', { class: 'ptitle' }, p.title), pageSurface(p, true));
 }
+
+// Page number = position in project.pages, from 1. Derived at render time, never stored.
+const pageNumber = (p) => el('div', { class: 'pnum' }, String(project.pages.indexOf(p) + 1));
 
 function setPreview(on) {
   previewing = on;
@@ -498,6 +504,7 @@ function pageCard(p, i) {
         ondragstart: (e) => { dragPageId = p.id; e.dataTransfer.setData('text/plain', p.id); },
         ondragend: () => { dragPageId = null; },
       }, '✋'),
+      el('span', { class: 'pnum' }, String(i + 1)),
       el('input', { value: p.title, oninput: (e) => { p.title = e.target.value; save('page:' + p.id); } }),
       el('button', { title: 'Delete page', 'aria-label': 'Delete page', onclick: () => deletePage(p) }, '🗑')),
     pageSurface(p, false));
