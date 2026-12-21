@@ -22,6 +22,7 @@ Open the URL it prints (http://127.0.0.1:8765/) in any modern browser. An option
 ## Using it
 
 - Edit the project title and page titles directly.
+- Double-click an empty spot on a page to add a text box there and start typing.
 - Add a page with "+ Page"; per page: move (arrows, or drag the ⠿ handle onto another page), duplicate, add text, add image, delete.
 - Drag an item by its top strip; resize with the blue corner handle. Click text to edit; copy and paste text as usual.
 - Insert an image with "+Image" or by pasting an image (when no text is focused).
