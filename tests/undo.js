@@ -164,9 +164,8 @@ const PORT = 8772;
   R.ctrlShiftZRedo = disk().pages[0].items.some((i) => i.id === 'agent1');
 
   // (10) Inside a text box Ctrl/Cmd+Z is native text undo: the project step (the agent item) must stay.
-  // Click the right side of the box: the A-/A+/L/R strip sits at its bottom left and would take a centre click.
   const agentBox = await page.locator('.txt', { hasText: 'AGENT' }).boundingBox();
-  await page.mouse.click(agentBox.x + agentBox.width - 6, agentBox.y + agentBox.height / 2);
+  await page.mouse.click(agentBox.x + agentBox.width / 2, agentBox.y + agentBox.height / 2);
   await page.keyboard.type('q');
   await page.keyboard.press('ControlOrMeta+z');
   await blur();

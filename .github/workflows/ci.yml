@@ -72,3 +72,6 @@ jobs:
       - name: Text alignment tests
         run: node tests/align.js
 
+      - name: Anchor tests
+        run: node tests/anchor.js
+
