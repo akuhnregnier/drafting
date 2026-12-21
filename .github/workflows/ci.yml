@@ -78,3 +78,6 @@ jobs:
       - name: Goto tests
         run: node tests/goto.js
 
+      - name: Arrow key tests
+        run: node tests/arrows.js
+
