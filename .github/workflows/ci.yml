@@ -50,3 +50,6 @@ jobs:
 
       - name: Undo and redo tests
         run: node tests/undo.js
+
+      - name: Preview tests
+        run: node tests/preview.js
