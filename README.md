@@ -43,7 +43,7 @@ my-project/
     {
       "id": "...", "title": "Front",
       "items": [
-        {"id": "...", "type": "text", "text": "Hello", "x": 8, "y": 30, "w": 84, "h": 14},
+        {"id": "...", "type": "text", "text": "Hello", "fontSize": 12, "x": 8, "y": 30, "w": 84, "h": 14},
         {"id": "...", "type": "image", "src": "images/abc123.png", "x": 10, "y": 10, "w": 50, "h": 30}
       ]
     }
@@ -53,6 +53,7 @@ my-project/
 
 - Page order is array order; item stacking is array order (later is on top).
 - `x` and `w` are percentages of page width; `y` and `h` are percentages of page height. Origin is top-left.
+- Text items are plain text only. `fontSize` is in pt (6 to 72, default 12, step 2 with the A+ / A- buttons). It is measured against the 148 mm A5 width, so it scales with the preview. A missing `fontSize` is read as 12.
 
 See `example-project/` for a complete example.
 
