@@ -65,6 +65,10 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
   <header>
     <input id="title" class="title" aria-label="Project title">
     <button id="delItem">Delete item</button>
+    <button id="zBackward" disabled>Z −</button>
+    <button id="zForward" disabled>Z +</button>
+    <button id="zBack" disabled>To back</button>
+    <button id="zFront" disabled>To front</button>
     <button id="undo" disabled>Undo</button>
     <button id="redo" disabled>Redo</button>
     <button id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button>
@@ -595,6 +599,9 @@ function selectPage(pageId, itemId = null) {
   document.querySelectorAll('.item').forEach((i) => i.classList.toggle('sel', i.dataset.id === itemId));
   // Page toolbar acts on the selected page, so it is disabled when there is none. '+ Page' always works.
   document.querySelectorAll('#pagebar button:not(#addPage)').forEach((b) => { b.disabled = !curPage(); });
+  // Stacking buttons act on the selected item, so they are disabled without one (and in Preview).
+  const onItem = !!curPage() && !!selItem && !previewing;
+  for (const id of ['zBackward', 'zForward', 'zBack', 'zFront']) $('#' + id).disabled = !onItem;
 }
 
 const curPage = () => project.pages.find((p) => p.id === selPage);
@@ -650,6 +657,23 @@ function addTextBox(text, p = curPage(), pos = null) {
 function pasteText(e) {
   e.preventDefault();
   document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
+}
+
+// Stacking is the item's place in page.items: later is drawn on top. Moves the selected item one step
+// or to an end, clamped at the ends; a move that changes nothing is not saved and not an undo step.
+function stackItem(where) {
+  const p = curPage();
+  const from = p ? p.items.findIndex((i) => i.id === selItem) : -1;
+  if (from < 0 || previewing) return;
+  const last = p.items.length - 1;
+  const to = { forward: from + 1, backward: from - 1, front: last, back: 0 }[where];
+  const dest = clamp(to, 0, last);
+  if (dest === from) return;
+  const [it] = p.items.splice(from, 1);
+  p.items.splice(dest, 0, it);
+  render();
+  selectPage(p.id, it.id);
+  save();
 }
 
 function deleteItem() {
@@ -856,6 +880,14 @@ document.addEventListener('keydown', (e) => {
     else redo();
     return;
   }
+  // Ctrl/Cmd+] and [ move the selected item one step; with Shift, to the front or back. Inside a text box keys stay native.
+  if ((e.ctrlKey || e.metaKey) && [']', '}', '[', '{'].includes(e.key)) {
+    if (typing() || !selItem) return;
+    e.preventDefault();
+    const up = e.key === ']' || e.key === '}';
+    stackItem(e.shiftKey ? (up ? 'front' : 'back') : (up ? 'forward' : 'backward'));
+    return;
+  }
   if (typing() || (e.key !== 'Delete' && e.key !== 'Backspace')) return; // while typing, keys stay native
   if (selItem) {
     e.preventDefault();
@@ -889,6 +921,10 @@ $('#rightPage').addEventListener('click', onPage((p) => movePage(p.id, pageIndex
 $('#addText').addEventListener('click', onPage((p) => addTextBox('Text', p)));
 $('#addImage').addEventListener('click', onPage((p) => { selectPage(p.id); $('#imgfile').click(); }));
 $('#delItem').addEventListener('click', deleteItem);
+$('#zForward').addEventListener('click', () => stackItem('forward'));
+$('#zBackward').addEventListener('click', () => stackItem('backward'));
+$('#zFront').addEventListener('click', () => stackItem('front'));
+$('#zBack').addEventListener('click', () => stackItem('back'));
 $('#undo').addEventListener('click', undo);
 $('#redo').addEventListener('click', redo);
 $('#preview').addEventListener('click', () => setPreview(!previewing));
