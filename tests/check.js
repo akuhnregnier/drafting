@@ -26,8 +26,10 @@ const PORT = 8766;
   await page.waitForSelector('#app:not([hidden])');
   R.dirCreated = fs.existsSync(dir('summer-flyer'));
   R.filesCreated = ['CLAUDE.md', 'project.json', 'images'].every((f) => fs.existsSync(path.join(dir('summer-flyer'), f)));
+  R.exampleClaudeIsTemplate = fs.readFileSync(path.join(__dirname, '..', 'example-project', 'CLAUDE.md'), 'utf8')
+    === fs.readFileSync(path.join(__dirname, '..', 'CLAUDE.template.md'), 'utf8');
   R.claudeIsTemplate = fs.readFileSync(path.join(dir('summer-flyer'), 'CLAUDE.md'), 'utf8')
-    === fs.readFileSync('/Users/kuhnrega/Documents/drafting/CLAUDE.template.md', 'utf8');
+    === fs.readFileSync(path.join(__dirname, '..', 'CLAUDE.template.md'), 'utf8');
 
   await page.locator('.card').nth(0).locator('button', { hasText: '+Text' }).click();
   await wait(200);
@@ -81,6 +83,9 @@ const PORT = 8766;
   R.errors = errors.length ? errors : 'none';
   R.serverStderr = srv.stderr().includes('Traceback') ? srv.stderr() : 'no tracebacks';
   console.log(JSON.stringify(R, null, 2));
+  const failed = Object.entries(R).filter(([k, v]) => v === false).map(([k]) => k);
+  console.log(failed.length ? 'FAILED: ' + failed.join(', ') : 'ALL CHECKS PASSED');
   await browser.close();
   srv.stop();
+  process.exit(failed.length || errors.length || /Traceback/.test(srv.stderr()) ? 1 : 0);
 })().catch((e) => { console.error('HARNESS ERROR', e); process.exit(1); });

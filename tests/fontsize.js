@@ -64,6 +64,9 @@ const PORT = 8767;
 
   R.pageErrors = errors.length ? errors : 'none';
   console.log(JSON.stringify(R, null, 2));
+  const failed = Object.entries(R).filter(([k, v]) => v === false).map(([k]) => k);
+  console.log(failed.length ? 'FAILED: ' + failed.join(', ') : 'ALL CHECKS PASSED');
   await browser.close();
   srv.stop();
+  process.exit(failed.length || errors.length ? 1 : 0);
 })().catch((e) => { console.error('HARNESS ERROR', e); process.exit(1); });
