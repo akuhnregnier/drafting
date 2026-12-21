@@ -31,7 +31,10 @@ button{font:inherit;padding:3px 8px;cursor:pointer}
 .item.sel .grip,.item:hover .grip{background:rgba(42,109,244,.25)}
 .rs{position:absolute;right:0;bottom:0;width:10px;height:10px;cursor:nwse-resize;background:#2a6df4;opacity:0}
 .item.sel .rs,.item:hover .rs{opacity:1}
-.txt{width:100%;height:100%;padding:8px 3px 2px;box-sizing:border-box;outline:none;overflow:hidden;white-space:pre-wrap;font:5cqw/1.25 Georgia,serif}
+.txt{width:100%;height:100%;padding:8px 3px 2px;box-sizing:border-box;outline:none;overflow:hidden;white-space:pre-wrap;font-family:Georgia,serif;line-height:1.25}
+.fs{position:absolute;left:2px;bottom:2px;display:flex;gap:2px;opacity:0}
+.item:hover .fs,.item:focus-within .fs{opacity:1}
+.fs button{font-size:10px;line-height:14px;padding:0 4px}
 .item img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
 </style>
 </head>
@@ -80,7 +83,7 @@ Each page is a single A5 portrait page (148 x 210 mm).
       "id": string,
       "title": string,
       "items": [                  // array order = stacking order (later is on top)
-        {"id": string, "type": "text", "text": string, "x": number, "y": number, "w": number, "h": number},
+        {"id": string, "type": "text", "text": string, "fontSize": number, "x": number, "y": number, "w": number, "h": number},
         {"id": string, "type": "image", "src": "images/<file>", "x": number, "y": number, "w": number, "h": number}
       ]
     }
@@ -88,6 +91,7 @@ Each page is a single A5 portrait page (148 x 210 mm).
 }
 
 Coordinates: x and w are percentages of the page width; y and h are percentages of the page height (0-100). Origin is the top-left corner.
+Text: plain text only, no formatting. fontSize is in pt (points), 6 to 72, default 12, measured against the 148 mm page width so it scales with the preview. A missing fontSize means 12.
 
 ## Status
 Drafts are rough sketches, not final content. Wording, layout and images may change.
@@ -97,6 +101,8 @@ const $ = (s) => document.querySelector(s);
 const uid = () => Math.random().toString(36).slice(2, 10);
 const r1 = (v) => Math.round(v * 10) / 10;
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+const CQW_PER_PT = (25.4 / 72) / 148 * 100; // 1 pt as a percentage of the A5 page width
+const fontSizeOf = (it) => (Number.isFinite(it.fontSize) ? clamp(it.fontSize, 6, 72) : 12);
 
 let dir = null;        // FileSystemDirectoryHandle of the project folder
 let project = null;    // in-memory project.json
@@ -240,7 +246,7 @@ function pageCard(p) {
       btn('Dup', () => duplicatePage(p)),
       btn('Copy', () => copyPage(p)),
       btn('Paste', () => pastePage(p)),
-      btn('+Text', () => { selectPage(p.id); addItem(p, { id: uid(), type: 'text', text: 'Text', x: 10, y: 10, w: 60, h: 15 }); }),
+      btn('+Text', () => { selectPage(p.id); addItem(p, { id: uid(), type: 'text', text: 'Text', fontSize: 12, x: 10, y: 10, w: 60, h: 15 }); }),
       btn('+Image', () => { selectPage(p.id); $('#imgfile').click(); }),
       btn('Delete', () => deletePage(p))),
     el('div', { class: 'page' }, ...p.items.map((it) => itemEl(p, it))));
@@ -249,7 +255,7 @@ function pageCard(p) {
 function itemEl(p, it) {
   const box = el('div', { class: 'item', 'data-id': it.id });
   setPos(box, it);
-  let content;
+  let content, fsBar = null;
   if (it.type === 'image') {
     content = el('img', { alt: '' });
     imageUrl(it.src)
@@ -257,15 +263,20 @@ function itemEl(p, it) {
       .catch(() => { content.alt = 'missing file: ' + it.src; });
   } else {
     content = el('div', {
-      class: 'txt', contenteditable: 'true', spellcheck: 'false',
+      class: 'txt', contenteditable: 'plaintext-only', spellcheck: 'false',
       oninput: (e) => { it.text = e.target.innerText; save(); },
       onpaste: pasteText,
     }, it.text);
+    content.style.fontSize = fontSizeOf(it) * CQW_PER_PT + 'cqw';
+    fsBar = el('div', { class: 'fs' },
+      el('button', { title: 'Smaller text', onclick: () => changeFontSize(it, content, -2) }, 'A-'),
+      el('button', { title: 'Larger text', onclick: () => changeFontSize(it, content, 2) }, 'A+'));
   }
   box.append(
     el('div', { class: 'grip', onpointerdown: (e) => startDrag(e, p, it, box, 'move') }),
     content,
-    el('div', { class: 'rs', onpointerdown: (e) => startDrag(e, p, it, box, 'resize') }));
+    el('div', { class: 'rs', onpointerdown: (e) => startDrag(e, p, it, box, 'resize') }),
+    ...(fsBar ? [fsBar] : []));
   return box;
 }
 
@@ -297,6 +308,13 @@ function startDrag(e, p, it, box, mode) {
   };
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
+}
+
+// Font size is stored in pt on the item and applied as a share of the page width.
+function changeFontSize(it, content, delta) {
+  it.fontSize = clamp(fontSizeOf(it) + delta, 6, 72);
+  content.style.fontSize = fontSizeOf(it) * CQW_PER_PT + 'cqw';
+  save();
 }
 
 // Selection only toggles CSS classes, so pointer handlers never re-render mid-gesture.
@@ -428,7 +446,7 @@ document.addEventListener('paste', (e) => {
 
 document.addEventListener('keydown', (e) => {
   const a = document.activeElement;
-  if ((e.key === 'Delete' || e.key === 'Backspace') && selItem && !a.isContentEditable && !a.matches('input, textarea')) {
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selItem && !a.isContentEditable && !a.matches('input, textarea, button')) {
     e.preventDefault();
     deleteItem();
   }
