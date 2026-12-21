@@ -19,8 +19,8 @@ const PORT = 8766;
   const wait = (ms = 900) => sleep(ms);
 
   await page.goto(srv.url);
-  await page.waitForSelector('#list');
-  R.emptyList = (await page.textContent('#list')).includes('No projects yet');
+  await page.waitForSelector('#list', { state: 'attached' });
+  R.emptyList = (await page.locator('#list li').count()) === 0;
 
   await page.click('#new');
   await page.waitForSelector('#app:not([hidden])');

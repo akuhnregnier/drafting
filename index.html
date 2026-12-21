@@ -6,36 +6,31 @@
 <title>Drafting</title>
 <style>
 [hidden]{display:none!important}
-body{margin:0;font:14px system-ui,sans-serif;background:#e9e9e9;color:#222}
-#start{max-width:480px;margin:15vh auto;text-align:center}
-#list{list-style:none;padding:0;text-align:left}
-#list li{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #ccc}
-#list .dir{color:#888;font-size:12px;margin-left:auto}
+body{margin:0;font:14px system-ui,sans-serif;background:#fff;color:#000}
+#start{max-width:480px;margin:15vh auto}
+#list{padding-left:0}
+#list li{display:flex;align-items:center;gap:8px;padding:4px 0}
+#list .dir{margin-left:auto}
 .warn{color:#a00}
-header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:#fff;border-bottom:1px solid #ccc}
-.title{font:600 18px system-ui,sans-serif;border:1px solid transparent;padding:3px 4px;width:260px}
-.title:hover,.title:focus{border-color:#ccc}
-#folder,#status{color:#666;font-size:12px}
-.base{margin:0;padding:6px 12px;background:#f4f4f4;border-bottom:1px solid #ccc;color:#555;font-size:12px;word-break:break-all}
+header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px;background:#fff;border-bottom:1px solid #000}
+.title{font:inherit;width:260px}
+.base{margin:0;padding:6px 8px;border-bottom:1px solid #000;word-break:break-all}
 #status{margin-left:auto}
-button{font:inherit;padding:3px 8px;cursor:pointer}
 #grid{display:flex;flex-wrap:wrap;gap:16px;padding:16px;align-items:flex-start}
-.card{width:260px;padding:8px;background:#fff;border:2px solid transparent;border-radius:6px;box-shadow:0 1px 3px #0003}
-.card.sel{border-color:#2a6df4}
+.card{width:260px;padding:8px;background:#fff;border:1px solid #000}
+.card.sel{outline:2px solid #000}
 .pagehead{display:flex;gap:6px;align-items:center;margin-bottom:6px}
-.handle{cursor:grab;color:#888;user-select:none;padding:0 2px}
-.pagehead input{flex:1;min-width:0;font:inherit;border:1px solid transparent;padding:2px 4px}
-.pagehead input:hover,.pagehead input:focus{border-color:#ccc}
+.handle{cursor:grab;user-select:none}
+.pagehead input{flex:1;min-width:0;font:inherit}
 .tools{display:flex;flex-wrap:wrap;gap:3px;margin-bottom:6px}
 .tools button{font-size:11px;padding:2px 5px}
-.page{position:relative;width:100%;aspect-ratio:148/210;background:#fff;border:1px solid #bbb;overflow:hidden;container-type:inline-size}
-.item{position:absolute;border:1px dashed #bbb;box-sizing:border-box}
-.item.sel{border:1px solid #2a6df4}
+.page{position:relative;width:100%;aspect-ratio:148/210;background:#fff;border:1px solid #000;overflow:hidden;container-type:inline-size}
+.item{position:absolute;border:1px dashed #888;box-sizing:border-box}
+.item.sel{border:1px solid #000}
 .grip{position:absolute;left:0;right:0;top:0;height:8px;cursor:move}
-.item.sel .grip,.item:hover .grip{background:rgba(42,109,244,.25)}
-.rs{position:absolute;right:0;bottom:0;width:10px;height:10px;cursor:nwse-resize;background:#2a6df4;opacity:0}
+.rs{position:absolute;right:0;bottom:0;width:10px;height:10px;cursor:nwse-resize;background:#000;opacity:0}
 .item.sel .rs,.item:hover .rs{opacity:1}
-.txt{width:100%;height:100%;padding:8px 3px 2px;box-sizing:border-box;outline:none;overflow:hidden;white-space:pre-wrap;font-family:Georgia,serif;line-height:1.25}
+.txt{width:100%;height:100%;padding:8px 3px 2px;box-sizing:border-box;outline:none;overflow:hidden;white-space:pre-wrap;font-family:inherit;line-height:1.25}
 .fs{position:absolute;left:2px;bottom:2px;display:flex;gap:2px;opacity:0}
 .item:hover .fs,.item:focus-within .fs{opacity:1}
 .fs button{font-size:10px;line-height:14px;padding:0 4px}
@@ -46,7 +41,6 @@ button{font:inherit;padding:3px 8px;cursor:pointer}
 <p id="base" class="base"></p>
 <div id="start">
   <h1>Drafting</h1>
-  <p>A5 page previews for flyers and booklets, saved as plain files in a project folder.</p>
   <button id="new">New project…</button>
   <h2>Projects</h2>
   <ul id="list"></ul>
@@ -55,12 +49,11 @@ button{font:inherit;padding:3px 8px;cursor:pointer}
 
 <div id="app" hidden>
   <header>
-    <input id="title" class="title" placeholder="Project title">
+    <input id="title" class="title" aria-label="Project title">
     <button id="addPage">+ Page</button>
     <button id="delItem">Delete item</button>
     <button id="projects">All projects</button>
-    <span id="folder"></span>
-    <span id="status"></span>
+    <span id="status" class="warn"></span>
   </header>
   <main id="grid"></main>
 </div>
@@ -156,12 +149,11 @@ async function write(name, text, gen) {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
   serverVersion = (await res.json()).version;
   pending = null; // the server accepted our If-Match, so any pending external version is older than this save
-  status('Saved');
+  status(''); // clears an earlier save error or conflict notice
 }
 
 function save() {
   if (!dirName) return;
-  status('Unsaved changes…');
   clearTimeout(saveTimer);
   saveTimer = setTimeout(persist, 500);
 }
@@ -245,7 +237,6 @@ function applyPending() {
   if (selItem && !project.pages.some((p) => p.items.some((i) => i.id === selItem))) selItem = null;
   render();
   selectPage(selPage, selItem);
-  status('Reloaded from disk');
   if (filled) save(); // write the defaults back so the file is complete
 }
 
@@ -280,7 +271,6 @@ async function showStart() {
   const list = $('#list');
   list.replaceChildren();
   const items = await (await api('/api/projects')).json();
-  if (!items.length) list.append(el('li', {}, 'No projects yet.'));
   for (const p of items) {
     list.append(el('li', {},
       el('button', { onclick: () => openProject(p.dir).catch(fail) }, 'Open'),
@@ -301,11 +291,10 @@ async function openProject(name) {
   selPage = project.pages[0].id;
   selItem = null;
   $('#title').value = project.title;
-  $('#folder').textContent = name;
   $('#start').hidden = true;
   $('#app').hidden = false;
   render();
-  status('Opened ' + name);
+  status('');
   if (loaded.filled) save();
 }
 
@@ -352,14 +341,14 @@ function pageCard(p) {
   },
     el('div', { class: 'pagehead' },
       el('span', {
-        class: 'handle', title: 'Drag to reorder', draggable: 'true',
+        class: 'handle', draggable: 'true',
         ondragstart: (e) => { dragPageId = p.id; e.dataTransfer.setData('text/plain', p.id); },
         ondragend: () => { dragPageId = null; },
-      }, '⠿'),
+      }, 'Drag'),
       el('input', { value: p.title, oninput: (e) => { p.title = e.target.value; save(); } })),
     el('div', { class: 'tools' },
-      btn('←', () => movePage(p.id, project.pages.indexOf(p) - 1)),
-      btn('→', () => movePage(p.id, project.pages.indexOf(p) + 1)),
+      btn('Up', () => movePage(p.id, project.pages.indexOf(p) - 1)),
+      btn('Down', () => movePage(p.id, project.pages.indexOf(p) + 1)),
       btn('Dup', () => duplicatePage(p)),
       btn('Copy', () => copyPage(p)),
       btn('Paste', () => pastePage(p)),
@@ -384,8 +373,8 @@ function itemEl(p, it) {
     }, it.text);
     content.style.fontSize = fontSizeOf(it) * CQW_PER_PT + 'cqw';
     fsBar = el('div', { class: 'fs' },
-      el('button', { title: 'Smaller text', onclick: () => changeFontSize(it, content, -2) }, 'A-'),
-      el('button', { title: 'Larger text', onclick: () => changeFontSize(it, content, 2) }, 'A+'));
+      el('button', { 'aria-label': 'Smaller text', onclick: () => changeFontSize(it, content, -2) }, 'A-'),
+      el('button', { 'aria-label': 'Larger text', onclick: () => changeFontSize(it, content, 2) }, 'A+'));
   }
   box.append(
     el('div', { class: 'grip', onpointerdown: (e) => startDrag(e, p, it, box, 'move') }),
@@ -537,12 +526,7 @@ function movePage(id, to) {
 
 async function copyPage(p) {
   clip = JSON.stringify({ drafting: 'page', page: p });
-  try {
-    await navigator.clipboard.writeText(clip);
-    status('Page copied');
-  } catch {
-    status('Page copied (internal clipboard only)');
-  }
+  try { await navigator.clipboard.writeText(clip); } catch { /* the internal clipboard still works */ }
 }
 
 async function pastePage(p) {

@@ -84,7 +84,7 @@ const PORT = 8768;
   R.t5NotRerendered = await page.evaluate(() => document.querySelector('.item .txt').__mark === 'same-node');
   R.t5StillFocused = await page.evaluate(() => document.activeElement.classList.contains('txt'));
   R.t5Deferred = !(await pageTitles()).includes('Focus test');
-  await page.locator('#folder').click(); // blur
+  await page.locator('#base').click(); // blur
   await page.waitForFunction(() => [...document.querySelectorAll('.card .pagehead input')].some((e) => e.value === 'Focus test'), null, { timeout: 2000 }).catch(() => {});
   R.t5AdoptedAfterBlur = (await pageTitles()).includes('Focus test');
   await sleep(300);
@@ -102,7 +102,7 @@ const PORT = 8768;
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Changed on disk'), null, { timeout: 4000 }).catch(() => {});
   R.t3Got409 = puts.includes(409);
   await page.unroute('**/api/project/live-flyer/version');
-  await page.locator('#folder').click(); // blur so the external version can be adopted
+  await page.locator('#base').click(); // blur so the external version can be adopted
   await page.waitForFunction(() => [...document.querySelectorAll('.card .pagehead input')].some((e) => e.value === 'Ext3'), null, { timeout: 2000 }).catch(() => {});
   await sleep(300);
   R.t3ShowsExternal = (await pageTitles()).includes('Ext3');

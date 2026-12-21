@@ -16,7 +16,7 @@ const PORT = 8767;
     page.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) errors.push('console: ' + m.text()); });
     page.on('dialog', (d) => (d.type() === 'prompt' ? d.accept('Font Test') : d.accept()));
     await page.goto(srv.url);
-    await page.waitForSelector('#list');
+    await page.waitForSelector('#list', { state: 'attached' });
     return page;
   };
   const fsPx = (page) => page.evaluate(() => {

@@ -22,7 +22,7 @@ const PORT = 8769;
   R.apiPathIsStartDir = R.apiStatus200 && JSON.parse(api.body).path === startDir;
 
   await page.goto(srv.url);
-  await page.waitForSelector('#list');
+  await page.waitForSelector('#list', { state: 'attached' });
   await page.waitForFunction(() => document.querySelector('#base').textContent !== '');
   const shown = await page.textContent('#base');
   R.displayedPathIsStartDir = shown === 'Projects folder: ' + startDir;
