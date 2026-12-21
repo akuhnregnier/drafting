@@ -450,8 +450,8 @@ function selectPage(pageId, itemId = null) {
   selItem = itemId;
   document.querySelectorAll('.card').forEach((c) => c.classList.toggle('sel', c.dataset.id === pageId));
   document.querySelectorAll('.item').forEach((i) => i.classList.toggle('sel', i.dataset.id === itemId));
-  // Page toolbar acts on the selected page, so it is disabled when there is none.
-  document.querySelectorAll('#pagebar button').forEach((b) => { b.disabled = !curPage(); });
+  // Page toolbar acts on the selected page, so it is disabled when there is none. '+ Page' always works.
+  document.querySelectorAll('#pagebar button:not(#addPage)').forEach((b) => { b.disabled = !curPage(); });
 }
 
 const curPage = () => project.pages.find((p) => p.id === selPage);
@@ -677,7 +677,12 @@ $('#projects').addEventListener('click', () => backToList().catch(fail));
 // Page toolbar: each action runs on the selected page (the buttons are disabled when there is none).
 const onPage = (fn) => () => { const p = curPage(); if (p) fn(p); };
 const pageIndex = (p) => project.pages.indexOf(p);
-$('#addPage').addEventListener('click', onPage((p) => insertPage(newPage('Page ' + (project.pages.length + 1)), pageIndex(p) + 1)));
+// '+ Page' is always enabled: after the selected page, or at the end when nothing is selected.
+$('#addPage').addEventListener('click', () => {
+  const p = curPage();
+  const at = p ? pageIndex(p) + 1 : project.pages.length;
+  insertPage(newPage('Page ' + (project.pages.length + 1)), at);
+});
 $('#dupPage').addEventListener('click', onPage(duplicatePage));
 $('#leftPage').addEventListener('click', onPage((p) => movePage(p.id, pageIndex(p) - 1)));
 $('#rightPage').addEventListener('click', onPage((p) => movePage(p.id, pageIndex(p) + 1)));

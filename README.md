@@ -23,7 +23,7 @@ Open the URL it prints (http://127.0.0.1:8765/) in any modern browser. An option
 
 - Edit the project title and page titles directly.
 - Double-click an empty spot on a page to add a text box there and start typing.
-- The toolbar above the pages ("+ Page", "Duplicate", "Move left", "Move right", "+Text", "+Image") acts on the selected page. Select a page by clicking its card; click the empty background to clear the selection. With no page selected the toolbar buttons are disabled. "+ Page" adds a page after the selected one.
+- The toolbar above the pages ("+ Page", "Duplicate", "Move left", "Move right", "+Text", "+Image") acts on the selected page. Select a page by clicking its card; click the empty background to clear the selection. With no page selected the toolbar buttons are disabled, except "+ Page", which adds a page at the end (or after the selected one).
 - Each card has a ✋ at top left: drag it onto another page to reorder. The 🗑 at top right deletes that page after a confirm. Pages that are not selected are dimmed.
 - Drag an item by its top strip; resize with the blue corner handle. Click text to edit; copy and paste text as usual.
 - Insert an image with "+Image" or by pasting an image (when no text is focused).

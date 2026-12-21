@@ -70,11 +70,12 @@ const PORT = 8771;
   R.moveRightActsOnSelected = JSON.stringify(disk().pages.map((p) => p.title))
     === JSON.stringify(['Page 1', 'Page 2', 'Page 2 (copy)', 'Page 3']);
 
-  // (4) With no page selected (click the empty grid background) every toolbar button is disabled.
+  // (4) With no page selected (click the empty grid background) only '+ Page' is enabled; the rest are disabled.
   const g = await page.locator('#grid').boundingBox();
   await page.mouse.click(g.x + 4, g.y + 4);
   R.noSelectionNoCardSel = (await page.locator('.card.sel').count()) === 0;
-  R.toolbarDisabledWithNone = (await toolEnabled()).every((e) => !e);
+  const enabledLabels = () => page.$$eval('#pagebar button', (els) => els.filter((e) => !e.disabled).map((e) => e.textContent.trim()));
+  R.onlyAddPageEnabledWithNone = JSON.stringify(await enabledLabels()) === JSON.stringify(['+ Page']);
   R.allDimmedWithNone = (await opacities()).every((o) => o === 0.6);
   await tool('Duplicate').click({ force: true }); // a disabled button takes no click
   await idle();
@@ -106,6 +107,20 @@ const PORT = 8771;
   await card(0).locator('.handle').dragTo(card(2));
   await idle();
   R.dragHandleReorders = JSON.stringify(disk().pages.map((p) => p.title)) === JSON.stringify(['Page 2', 'Page 2 (copy)', 'Page 1']);
+
+  // (8) '+ Page' with no selection appends at the end and selects the new page; with a selection it goes after it.
+  const g2 = await page.locator('#grid').boundingBox();
+  await page.mouse.click(g2.x + 4, g2.y + 4);
+  await tool('+ Page').click();
+  await idle();
+  R.addPageNoSelectionAppends = JSON.stringify(await titles()) === JSON.stringify(['Page 2', 'Page 2 (copy)', 'Page 1', 'Page 4'])
+    && JSON.stringify(disk().pages.map((p) => p.title)) === JSON.stringify(['Page 2', 'Page 2 (copy)', 'Page 1', 'Page 4']);
+  R.addPageNoSelectionSelectsNew = await card(3).evaluate((c) => c.classList.contains('sel'));
+  await select(0);
+  await tool('+ Page').click();
+  await idle();
+  R.addPageAfterSelected = JSON.stringify(await titles()) === JSON.stringify(['Page 2', 'Page 5', 'Page 2 (copy)', 'Page 1', 'Page 4'])
+    && await card(1).evaluate((c) => c.classList.contains('sel'));
 
   // (7) The folder line scrolls away: hidden once scrolled down, visible at the top. The toolbar and
   // header keep their existing behaviour (the header stays sticky, the folder line does not).
