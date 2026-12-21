@@ -130,6 +130,7 @@ const PAGE_RATIO = 148 / 210; // A5 portrait width / height
 const $ = (s) => document.querySelector(s);
 const uid = () => Math.random().toString(36).slice(2, 10);
 const r1 = (v) => Math.round(v * 10) / 10;
+const r2 = (v) => Math.round(v * 100) / 100;
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 const CQW_PER_PT = (25.4 / 72) / 148 * 100; // 1 pt as a percentage of the A5 page width
 const fontSizeOf = (it) => (Number.isFinite(it.fontSize) ? clamp(it.fontSize, 6, 72) : 12);
@@ -790,6 +791,17 @@ function selectPage(pageId, itemId = null) {
   }
 }
 
+// Arrow keys nudge the selected item by a step in % of the page. The direction is visual: for a right
+// (or bottom) anchor x (or y) is an inset from that edge, so its sign flips. The anchor is never changed.
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+function nudge(it, [dx, dy], step) {
+  const a = anchorOf(it);
+  it.x = r2(it.x + (anchorRight(a) ? -dx : dx) * step);
+  it.y = r2(it.y + (anchorBottom(a) ? -dy : dy) * step);
+  setPos(document.querySelector(`.item[data-id="${it.id}"]`), it);
+  save('arrow'); // presses within COALESCE_MS share one undo step
+}
+
 // Anchor selector: changes the anchor of the selected item and recomputes x and y, so the item does not move.
 function setAnchor(target) {
   const p = curPage();
@@ -1096,6 +1108,16 @@ document.addEventListener('keydown', (e) => {
     const up = e.key === ']' || e.key === '}';
     stackItem(e.shiftKey ? (up ? 'front' : 'back') : (up ? 'forward' : 'backward'));
     return;
+  }
+  // Arrow keys move the selected item (Shift: 5%, else 0.5%). Without an item, or while typing, they stay native.
+  const arrow = ARROWS[e.key];
+  if (arrow && selItem && !typing() && !(e.ctrlKey || e.metaKey || e.altKey)) {
+    const it = curPage().items.find((i) => i.id === selItem);
+    if (it) {
+      e.preventDefault();
+      nudge(it, arrow, e.shiftKey ? 5 : 0.5);
+      return;
+    }
   }
   if (typing() || (e.key !== 'Delete' && e.key !== 'Backspace')) return; // while typing, keys stay native
   if (selItem) {
