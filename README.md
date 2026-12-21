@@ -23,10 +23,11 @@ Open the URL it prints (http://127.0.0.1:8765/) in any modern browser. An option
 
 - Edit the project title and page titles directly.
 - Double-click an empty spot on a page to add a text box there and start typing.
-- Add a page with "+ Page"; per page: move (arrows, or drag the ⠿ handle onto another page), duplicate, add text, add image, delete.
+- The toolbar above the pages ("+ Page", "Duplicate", "Move left", "Move right", "+Text", "+Image") acts on the selected page. Select a page by clicking its card; click the empty background to clear the selection. With no page selected the toolbar buttons are disabled. "+ Page" adds a page after the selected one.
+- Each card has a ✋ at top left: drag it onto another page to reorder. The 🗑 at top right deletes that page after a confirm. Pages that are not selected are dimmed.
 - Drag an item by its top strip; resize with the blue corner handle. Click text to edit; copy and paste text as usual.
 - Insert an image with "+Image" or by pasting an image (when no text is focused).
-- Select an item (or a page by its handle) and use Ctrl/Cmd+C, X and V to copy, cut and paste it. A pasted item lands on the current page, a pasted page goes after the selected one. Pasting plain text makes a text box.
+- Select an item (or a page by clicking its card) and use Ctrl/Cmd+C, X and V to copy, cut and paste it. A pasted item lands on the current page, a pasted page goes after the selected one. Pasting plain text makes a text box.
 - Drag an image file or text from another app or window onto a page to place it where you drop it.
 - Click an item's top strip, border or picture to select it without editing its text. Delete or Backspace removes the selected item (or use "Delete item"). Click inside a text box to edit it; Escape leaves the text and keeps the item selected.
 - Changes autosave about 500 ms after you stop editing.
