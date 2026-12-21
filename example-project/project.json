@@ -1,0 +1,54 @@
+{
+  "title": "Summer Open Day",
+  "version": 1,
+  "pages": [
+    {
+      "id": "p1a2b3c4",
+      "title": "Front",
+      "items": [
+        {
+          "id": "t1front",
+          "type": "text",
+          "text": "Summer Open Day",
+          "x": 8,
+          "y": 30,
+          "w": 84,
+          "h": 14
+        },
+        {
+          "id": "t2front",
+          "type": "text",
+          "text": "Saturday 14 June, 10:00 to 16:00\nMain hall, Elm Street",
+          "x": 8,
+          "y": 46,
+          "w": 84,
+          "h": 12
+        }
+      ]
+    },
+    {
+      "id": "p5d6e7f8",
+      "title": "Inside",
+      "items": [
+        {
+          "id": "t3inside",
+          "type": "text",
+          "text": "What to expect\nWorkshops every hour\nFree tea and cake\nStalls from local makers",
+          "x": 8,
+          "y": 10,
+          "w": 84,
+          "h": 40
+        },
+        {
+          "id": "t4inside",
+          "type": "text",
+          "text": "Bring a friend. Kids welcome.",
+          "x": 8,
+          "y": 80,
+          "w": 84,
+          "h": 8
+        }
+      ]
+    }
+  ]
+}
