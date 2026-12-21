@@ -31,6 +31,8 @@ Open the URL it prints (http://127.0.0.1:8765/) in any modern browser. An option
 - Drag an image file or text from another app or window onto a page to place it where you drop it.
 - Click an item's top strip, border or picture to select it without editing its text. Delete or Backspace removes the selected item (or use "Delete item"). Click inside a text box to edit it; Escape leaves the text and keeps the item selected.
 - Changes autosave about 500 ms after you stop editing.
+- Undo and Redo (header buttons, or Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and Ctrl+Y) step back through your last 100 changes. A text box's typing is undone by the browser while you are in the box, and counts as one step when you leave it. Undo and Redo save at once. Changes that an agent makes to `project.json` count as a step too.
+- Undo history is kept in memory for the open project only, so it is lost when you reload the page or leave the project.
 
 ## Project format
 

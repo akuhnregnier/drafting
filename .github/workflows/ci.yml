@@ -47,3 +47,6 @@ jobs:
 
       - name: Page bar tests
         run: node tests/pagebar.js
+
+      - name: Undo and redo tests
+        run: node tests/undo.js

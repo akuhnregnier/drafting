@@ -53,6 +53,8 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
   <header>
     <input id="title" class="title" aria-label="Project title">
     <button id="delItem">Delete item</button>
+    <button id="undo" disabled>Undo</button>
+    <button id="redo" disabled>Redo</button>
     <button id="projects">All projects</button>
     <span id="status" class="warn"></span>
   </header>
@@ -160,8 +162,14 @@ async function write(name, text, gen) {
   status(''); // clears an earlier save error or conflict notice
 }
 
-function save() {
+// Every edit goes through save(), which also records an undo step. key merges a burst of edits
+// (see record). Text typing does not record here: it records once, on blur.
+function save(key = null) {
   if (!dirName) return;
+  record(key);
+  scheduleSave();
+}
+function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(persist, 500);
 }
@@ -245,12 +253,18 @@ function applyPending() {
   syncGen++;
   project = next;
   serverVersion = version;
+  showProject();
+  record(); // the external edit is a step of its own, so undo returns to the state before it
+  if (filled) save(); // write the defaults back so the file is complete
+}
+
+// Shows the current project: title, selection (kept while its page or item still exists), render.
+function showProject() {
   $('#title').value = project.title;
   if (!project.pages.some((p) => p.id === selPage)) selPage = project.pages[0].id;
   if (selItem && !project.pages.some((p) => p.items.some((i) => i.id === selItem))) selItem = null;
   render();
   selectPage(selPage, selItem);
-  if (filled) save(); // write the defaults back so the file is complete
 }
 
 // Live sync: poll the version every 500 ms and adopt external changes.
@@ -279,6 +293,8 @@ async function showStart() {
   dirName = null;
   project = null;
   pending = null;
+  hist = emptyHistory();
+  refreshHistory();
   $('#app').hidden = true;
   $('#start').hidden = false;
   const list = $('#list');
@@ -301,6 +317,9 @@ async function openProject(name) {
   serverVersion = etagOf(res);
   pending = null;
   syncGen++;
+  hist = emptyHistory(); // history is per open project and lives only in memory
+  hist.base = JSON.stringify(project);
+  refreshHistory();
   selPage = project.pages[0].id;
   selItem = null;
   $('#title').value = project.title;
@@ -363,7 +382,7 @@ function pageCard(p) {
         ondragstart: (e) => { dragPageId = p.id; e.dataTransfer.setData('text/plain', p.id); },
         ondragend: () => { dragPageId = null; },
       }, '✋'),
-      el('input', { value: p.title, oninput: (e) => { p.title = e.target.value; save(); } }),
+      el('input', { value: p.title, oninput: (e) => { p.title = e.target.value; save('page:' + p.id); } }),
       el('button', { title: 'Delete page', 'aria-label': 'Delete page', onclick: () => deletePage(p) }, '🗑')),
     el('div', {
       class: 'page',
@@ -383,7 +402,8 @@ function itemEl(p, it) {
   } else {
     content = el('div', {
       class: 'txt', contenteditable: 'plaintext-only', spellcheck: 'false',
-      oninput: (e) => { it.text = e.target.innerText; save(); },
+      oninput: (e) => { it.text = e.target.innerText; scheduleSave(); },
+      onblur: () => record(), // a typing session is one undo step
       onpaste: pasteText,
     }, it.text);
     content.style.fontSize = fontSizeOf(it) * CQW_PER_PT + 'cqw';
@@ -627,6 +647,50 @@ function dropOn(p, e) {
   if (text) addTextBox(text, p, pos);
 }
 
+// ---------- undo and redo ----------
+
+// History is in memory only, per open project. base is the JSON of the state the last step ended in;
+// undo and redo hold the states before and after it. A step with the same key as the previous one,
+// within COALESCE_MS, merges into it, so a burst of title typing is one undo step.
+const HISTORY_MAX = 100;
+const COALESCE_MS = 1000;
+const emptyHistory = () => ({ undo: [], redo: [], base: null, key: null, keyTime: 0 });
+let hist = emptyHistory();
+const pushCapped = (list, v) => { list.push(v); if (list.length > HISTORY_MAX) list.shift(); };
+
+function record(key = null) {
+  if (!project) return;
+  const cur = JSON.stringify(project);
+  if (cur === hist.base) return; // nothing changed
+  const now = Date.now();
+  if (key === null || key !== hist.key || now - hist.keyTime >= COALESCE_MS) pushCapped(hist.undo, hist.base);
+  hist.redo = []; // a new action clears redo
+  hist.base = cur;
+  hist.key = key;
+  hist.keyTime = now;
+  refreshHistory();
+}
+
+// Moves one step: the current state goes onto `to`, the top of `from` becomes the project.
+// The result is saved at once (no debounce) and the server version is kept, so it is not a conflict.
+function travel(from, to) {
+  if (!from.length || !project) return;
+  pushCapped(to, hist.base);
+  hist.base = from.pop();
+  hist.key = null;
+  project = JSON.parse(hist.base);
+  showProject();
+  persist();
+  refreshHistory();
+}
+const undo = () => travel(hist.undo, hist.redo);
+const redo = () => travel(hist.redo, hist.undo);
+
+function refreshHistory() {
+  $('#undo').disabled = !project || !hist.undo.length;
+  $('#redo').disabled = !project || !hist.redo.length;
+}
+
 // ---------- global handlers ----------
 
 document.addEventListener('copy', (e) => onClipboardOut(e, false));
@@ -656,6 +720,15 @@ document.addEventListener('keydown', (e) => {
     box.focus();
     return;
   }
+  // Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and Ctrl+Y. Inside a text box the native text undo applies instead.
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && (k === 'z' || (k === 'y' && e.ctrlKey))) {
+    if (typing()) return;
+    e.preventDefault();
+    if (k === 'z' && !e.shiftKey) undo();
+    else redo();
+    return;
+  }
   if (typing() || (e.key !== 'Delete' && e.key !== 'Backspace')) return; // while typing, keys stay native
   if (selItem) {
     e.preventDefault();
@@ -666,7 +739,7 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-$('#title').addEventListener('input', (e) => { project.title = e.target.value; save(); });
+$('#title').addEventListener('input', (e) => { project.title = e.target.value; save('title'); });
 $('#imgfile').addEventListener('change', (e) => {
   const f = e.target.files[0];
   e.target.value = '';
@@ -689,6 +762,8 @@ $('#rightPage').addEventListener('click', onPage((p) => movePage(p.id, pageIndex
 $('#addText').addEventListener('click', onPage((p) => addTextBox('Text', p)));
 $('#addImage').addEventListener('click', onPage((p) => { selectPage(p.id); $('#imgfile').click(); }));
 $('#delItem').addEventListener('click', deleteItem);
+$('#undo').addEventListener('click', undo);
+$('#redo').addEventListener('click', redo);
 // Clicking the empty grid background clears the page selection.
 $('#grid').addEventListener('pointerdown', (e) => { if (e.target === e.currentTarget) selectPage(null); });
 
