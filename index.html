@@ -23,6 +23,7 @@ input{color:#000;background:#fff;border:1px solid #000}
 .bad{background:#000;color:#fff} /* errors: inverted */
 header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px;background:#fff;border-bottom:1px solid #000}
 .title{font:inherit;width:260px}
+#goto{font:inherit;width:4.5em}
 .base{margin:0;padding:6px 8px;border-bottom:1px solid #000;word-break:break-all}
 #status{margin-left:auto}
 :root{--pw:242px;--cw:calc(var(--pw) + 18px);--side:3px} /* page width (border included) and card width (page plus the card's 18px padding and border); zoom sets --pw; --side: left and right padding around the pages (fitsTwo in the script uses SIDE_PX, keep them equal) */
@@ -87,6 +88,7 @@ button.on{background:#000;color:#fff;font-weight:bold} /* active choice (alignme
 <div id="app" hidden>
   <header>
     <input id="title" class="title" aria-label="Project title">
+    <span id="gotoWrap" hidden><input id="goto" type="number" min="1" aria-label="Current page"><span id="pageTotal"></span></span>
     <button id="delItem">Delete item</button>
     <button id="zBackward" disabled>Z −</button>
     <button id="zForward" disabled>Z +</button>
@@ -426,6 +428,7 @@ function render() {
   grid.replaceChildren(...(previewing ? bookletRows(gridTwo) : project.pages.map((p, i) => pageCard(p, i))));
   selectPage(selPage, selItem);
   updateWarnPages();
+  updateIndicator();
 }
 
 // ---------- zoom (view only: scales the pages, not the UI) ----------
@@ -478,6 +481,7 @@ function layout() {
   if (previewing && two !== gridTwo) return render();
   gridTwo = two;
   $('#grid').classList.toggle('two', two && !previewing);
+  updateIndicator();
 }
 
 // A folded A4 booklet is printed in sheets of 4 pages. Shown in both edit and preview.
@@ -487,6 +491,73 @@ function updateWarnPages() {
   const w = $('#warnPages');
   w.hidden = missing === 0;
   w.textContent = missing ? `${n} page${n === 1 ? '' : 's'}: a folded A4 booklet needs a multiple of 4, add ${missing} more` : '';
+}
+
+// ---------- current page indicator and goto ----------
+
+// The indicator shows the LHS page of the topmost row under the sticky header (in one column, the topmost card).
+// Row of the page at index i: its booklet row in two columns, else its own row (same rule in edit and preview).
+const rowOfPage = (i) => (gridTwo ? bookletSlot(i).row : i + 1);
+// LHS page of a row (1-based). Row 1 has only page 1 (on the right), so it shows page 1.
+const lhsOfRow = (r) => (gridTwo ? Math.max(1, 2 * r - 2) : r);
+let shownPage = 1;      // the value the indicator shows (what Escape and blur restore)
+let indicatorFrame = 0;
+
+// One entry per row, top to bottom, with the element to measure: a preview spread (one per row), or an
+// edit card (two cards in one row share the entry; the first is measured, both have the same top).
+function rowEntries() {
+  const out = [];
+  [...$('#grid').children].forEach((el, k) => {
+    const row = previewing ? k + 1 : rowOfPage(project.pages.findIndex((p) => p.id === el.dataset.id));
+    if (!out.length || out[out.length - 1].row !== row) out.push({ row, el });
+  });
+  return out;
+}
+
+// The topmost row whose bottom is still below the sticky header; past the last row, the last row.
+function currentPage() {
+  const rows = rowEntries();
+  if (!rows.length) return 1;
+  const line = $('header').getBoundingClientRect().bottom;
+  const hit = rows.find((r) => r.el.getBoundingClientRect().bottom > line) ?? rows[rows.length - 1];
+  return lhsOfRow(hit.row);
+}
+
+// Shows the current page. The input is not rewritten while it is focused, so typing is not overwritten by scrolling.
+function updateIndicator() {
+  if (!project) return;
+  const n = project.pages.length;
+  const input = $('#goto');
+  $('#gotoWrap').hidden = n === 0;
+  input.disabled = n === 0;
+  input.max = n;
+  $('#pageTotal').textContent = ' / ' + n;
+  shownPage = n ? currentPage() : 1;
+  if (document.activeElement !== input) input.value = String(shownPage);
+}
+
+// Scroll events come often; one measurement per frame is enough.
+function scheduleIndicator() {
+  if (!indicatorFrame) indicatorFrame = requestAnimationFrame(() => { indicatorFrame = 0; updateIndicator(); });
+}
+
+// Enter: scroll so the row of the typed page is at the top, just below the sticky header. Out of range is
+// clamped to 1..N; anything that is not a whole number restores the shown page.
+function gotoPage() {
+  const input = $('#goto');
+  const text = input.value.trim();
+  const v = Number(text);
+  if (!text || !Number.isInteger(v)) { input.value = String(shownPage); return; }
+  const p = clamp(v, 1, project.pages.length);
+  const row = rowOfPage(p - 1);
+  const target = rowEntries().find((r) => r.row === row).el;
+  // The header is sticky at the top once scrolled, so its height (not its current position, which is below the
+  // folder line at scroll 0) is the line the row must sit under.
+  const headerH = $('header').offsetHeight;
+  $('#app').style.paddingBottom = window.innerHeight + 'px'; // room below the last row, so any row can reach the top
+  window.scrollTo({ top: Math.max(0, target.getBoundingClientRect().top + window.scrollY - headerH) });
+  updateIndicator(); // measured now, so the shown page is the target row's LHS page
+  input.blur();
 }
 
 // ---------- booklet slots (shared by the edit grid and preview) ----------
@@ -1079,6 +1150,13 @@ api('/api/base').then((res) => res.json())
 showStart().catch(fail);
 // Re-lays out when the window or a scrollbar changes the width (also runs once at start).
 new ResizeObserver(layout).observe(document.body);
+window.addEventListener('scroll', scheduleIndicator, { passive: true });
+window.addEventListener('resize', scheduleIndicator);
+$('#goto').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); gotoPage(); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.target.value = String(shownPage); e.target.blur(); }
+});
+$('#goto').addEventListener('blur', (e) => { e.target.value = String(shownPage); });
 setZoomStep(zoomStep);
 
 </script>
