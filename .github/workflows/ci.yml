@@ -66,3 +66,6 @@ jobs:
       - name: Page number tests
         run: node tests/pagenum.js
 
+      - name: Monochrome UI tests
+        run: node tests/mono.js
+

@@ -93,7 +93,8 @@ const PORT = 8771;
     return !!row && handle.right <= input.left && trash.left >= input.right
       && near(mid(handle), mid(input)) && near(mid(trash), mid(input));
   });
-  R.handleIsHandSymbol = (await card(0).locator('.handle').textContent()) === '✋';
+  R.handleIsHandSymbol = (await card(0).locator('.handle svg[aria-label="Drag to reorder"]').count()) === 1;
+  R.trashIsSvgIcon = (await card(3).locator('[aria-label="Delete page"] svg').count()) === 1;
   acceptDialog = false;
   await card(3).locator('[aria-label="Delete page"]').click();
   await idle();
