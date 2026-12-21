@@ -75,7 +75,7 @@ const CLIP = 'application/x-drafting+json';
   await page.waitForSelector('.card');
 
   // (1) Text box with a non-default size, so the copy has something to keep.
-  await card().locator('button', { hasText: '+Text' }).click();
+  await page.locator('#pagebar button', { hasText: '+Text' }).click();
   await page.keyboard.type('Hello');
   await card().locator('.item').first().hover();
   await card().locator('.fs button', { hasText: 'A+' }).click();

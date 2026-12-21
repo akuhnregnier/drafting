@@ -44,3 +44,6 @@ jobs:
 
       - name: Double-click tests
         run: node tests/dblclick.js
+
+      - name: Page bar tests
+        run: node tests/pagebar.js

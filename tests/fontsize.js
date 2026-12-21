@@ -33,7 +33,7 @@ const PORT = 8767;
   let page = await newPage();
   await page.click('#new');
   await page.waitForSelector('#app:not([hidden])');
-  await page.locator('.card').nth(0).locator('button', { hasText: '+Text' }).click();
+  await page.locator('#pagebar button', { hasText: '+Text' }).click();
   await sleep(900);
   R.newTextDefault = diskItem('font-test').fontSize === 12 && await pt(page, 12);
   await page.locator('.card').nth(0).locator('.item').first().hover();

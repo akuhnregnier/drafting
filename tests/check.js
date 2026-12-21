@@ -31,7 +31,7 @@ const PORT = 8766;
   R.claudeIsTemplate = fs.readFileSync(path.join(dir('summer-flyer'), 'CLAUDE.md'), 'utf8')
     === fs.readFileSync(path.join(__dirname, '..', 'CLAUDE.template.md'), 'utf8');
 
-  await page.locator('.card').nth(0).locator('button', { hasText: '+Text' }).click();
+  await page.locator('#pagebar button', { hasText: '+Text' }).click();
   await wait(200);
   await page.keyboard.type('Hello flyer');
   await wait();
@@ -42,7 +42,7 @@ const PORT = 8766;
   await wait();
   R.aPlusOnDisk = disk('summer-flyer').pages[0].items[0].fontSize === 14;
 
-  await page.locator('.card').nth(0).locator('button', { hasText: '+Image' }).click();
+  await page.locator('#pagebar button', { hasText: '+Image' }).click();
   await page.setInputFiles('#imgfile', writePng(srv.cwd));
   await wait(1200);
   const imgItem = disk('summer-flyer').pages[0].items.find((i) => i.type === 'image');
