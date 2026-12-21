@@ -62,3 +62,7 @@ jobs:
 
       - name: Z-order tests
         run: node tests/zorder.js
+
+      - name: Page number tests
+        run: node tests/pagenum.js
+
