@@ -22,6 +22,7 @@ Open the URL it prints (http://127.0.0.1:8765/) in any modern browser. An option
 ## Using it
 
 - Edit the project title and page titles directly.
+- "Preview" in the header shows the pages read-only, as a bound booklet reads: page 1 on the right with a blank left side, then pages 2 and 3, 4 and 5, and so on. It is for reading only (no A4 imposition) and stays live while agents edit the project. "Edit" returns to the editor.
 - Double-click an empty spot on a page to add a text box there and start typing.
 - The toolbar above the pages ("+ Page", "Duplicate", "Move left", "Move right", "+Text", "+Image") acts on the selected page. Select a page by clicking its card; click the empty background to clear the selection. With no page selected the toolbar buttons are disabled, except "+ Page", which adds a page at the end (or after the selected one).
 - Each card has a ✋ at top left: drag it onto another page to reorder. The 🗑 at top right deletes that page after a confirm. Pages that are not selected are dimmed.
@@ -81,6 +82,6 @@ An agent (or you, in a text editor) can change `project.json` directly while the
 
 ## Limitations
 
-- Single A5 pages only. No A4 sheets, spreads or imposition (out of scope).
+- Single A5 pages only. No A4 sheets or imposition (out of scope). Preview shows booklet pairs for reading only.
 - Deleting an item does not delete its image file from `images/`.
 - Pasting a page copied from another project may reference images that are missing in this one.
