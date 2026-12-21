@@ -50,4 +50,4 @@ function writePng(dir) {
   return p;
 }
 
-module.exports = { startServer, raw, launch, writePng, sleep, CQW };
+module.exports = { PNG, startServer, raw, launch, writePng, sleep, CQW };

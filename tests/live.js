@@ -1,10 +1,9 @@
 // Live sync e2e: real server.py in a temp dir, real Chrome. Run: node live.js
 const fs = require('fs');
 const path = require('path');
-const { startServer, raw, launch, sleep } = require('./harness');
+const { startServer, raw, launch, sleep, PNG } = require('./harness');
 
 const PORT = 8768;
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 
 (async () => {
   const srv = await startServer(PORT);
