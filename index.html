@@ -309,8 +309,16 @@ function selectPage(pageId, itemId = null) {
 
 const curPage = () => project.pages.find((p) => p.id === selPage);
 
+// Focus a text box and select its contents, so typing replaces the placeholder text.
 function focusItem(id) {
-  document.querySelector(`.item[data-id="${id}"] .txt`)?.focus();
+  const txt = document.querySelector(`.item[data-id="${id}"] .txt`);
+  if (!txt) return;
+  txt.focus();
+  const range = document.createRange();
+  range.selectNodeContents(txt);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
 }
 
 // ---------- item operations ----------
