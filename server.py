@@ -207,6 +207,9 @@ class Handler(BaseHTTPRequestHandler):
             traceback.print_exc()
             self.send_json({'error': 'internal error'}, 500)
 
+    def log_message(self, *args):
+        pass  # the browser polls twice a second; request logging would flood the terminal
+
     def check_host(self):
         # Guards against DNS rebinding: only requests addressed to the local server are served.
         port = self.server.server_address[1]
@@ -221,7 +224,7 @@ class Handler(BaseHTTPRequestHandler):
             n = int(length)
         except ValueError:
             raise HttpError(400, 'bad Content-Length')
-        if n > limit:
+        if n < 0 or n > limit:
             raise HttpError(413, 'body too large')
         return self.rfile.read(n)
 
