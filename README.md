@@ -32,7 +32,9 @@ Open the URL it prints (http://127.0.0.1:8765/) in any modern browser. An option
 - Each card has a hand icon at top left: drag it onto another page to reorder. The trash-can icon at top right deletes that page after a confirm. Pages that are not selected are dimmed.
 - Stacking: a later item is drawn on top. Select an item, then use "Z +" / "Z −" (one step) or "To front" / "To back" in the header, or Ctrl/Cmd+] and [ (with Shift: to the front or back). New, pasted and dropped items go on top.
 - Drag an item by its top strip; resize with the black corner handle. Click text to edit; copy and paste text as usual.
-- A text box's "L" and "R" buttons (next to A+ / A−, shown on hover or focus) align its text left or right; the active one is inverted. Left is the default.
+- A text box's "L" and "R" buttons (next to A+ / A−, shown just outside the box on hover, selection or focus) align its text left or right; the active one is inverted. Left is the default.
+- With an image or text box selected, the header's "TL" / "TR" / "BL" / "BR" buttons set its anchor: the corner of the page it is placed from. Switching does not move the item. Resizing keeps the anchor corner fixed; dragging moves the item.
+- Page titles should not start with the page number (the page shows it): "Cover", not "1. Cover".
 - Insert an image with "+Image" or by pasting an image (when no text is focused).
 - Select an item (or a page by clicking its card) and use Ctrl/Cmd+C, X and V to copy, cut and paste it. A pasted item lands on the current page, a pasted page goes after the selected one. Pasting plain text makes a text box.
 - Drag an image file or text from another app or window onto a page to place it where you drop it.
@@ -70,6 +72,7 @@ my-project/
 
 - Page order is array order; item stacking is array order (later is on top).
 - `x` and `w` are percentages of page width; `y` and `h` are percentages of page height. Origin is top-left.
+- `anchor` (optional, images and text items): `tl` (default when missing), `tr`, `bl` or `br`. It names the page corner that `x` and `y` are measured from: `x` and `y` are the insets to the same corner of the item. E.g. `"anchor": "br", "x": 5, "y": 5` sits 5% in from the bottom right. The browser keeps the anchor when it saves, and only changes it with the anchor buttons.
 - Text items are plain text only. `fontSize` is in pt (6 to 72, default 12, step 2 with the A+ / A- buttons). It is measured against the 148 mm A5 width, so it scales with the preview. A missing `fontSize` is read as 12.
 
 See `example-project/` for a complete example.

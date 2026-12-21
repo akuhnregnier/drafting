@@ -30,6 +30,15 @@ Add a text item (inside a page's "items"):
 Add an image: copy the file to images/photo.jpg, then add (inside "items"):
 {"type": "image", "src": "images/photo.jpg", "x": 10, "y": 10, "w": 50, "h": 30}
 
+## Anchors
+Every image and text item accepts an optional `anchor`: "tl" (default when missing), "tr", "bl" or "br". It names the page corner that x and y are measured from: x and y are the inset in % from that corner to the same corner of the item (x from the left or right edge, y from the top or bottom edge). w and h are unchanged.
+Example: a text box 5% in from the bottom right corner: {"type": "text", "text": "Tickets 5 GBP", "fontSize": 14, "anchor": "br", "x": 5, "y": 5, "w": 40, "h": 10}
+- When moving an existing item, keep its anchor and change only x, y, w and h.
+- Change an anchor only when asked, or when placing a new item.
+
+## Page titles
+Write the name only, never the page number: "Cover", not "1. Cover". The UI shows the number.
+
 ## project.json shape
 {
   "title": string,
@@ -38,14 +47,14 @@ Add an image: copy the file to images/photo.jpg, then add (inside "items"):
     {
       "id": string, "title": string,
       "items": [                  // array order = stacking order (later is on top)
-        {"id": string, "type": "text", "text": string, "fontSize": number, "x": number, "y": number, "w": number, "h": number},
-        {"id": string, "type": "image", "src": "images/<file>", "x": number, "y": number, "w": number, "h": number}
+        {"id": string, "type": "text", "text": string, "fontSize": number, "anchor": "tl", "x": number, "y": number, "w": number, "h": number},
+        {"id": string, "type": "image", "src": "images/<file>", "anchor": "tl", "x": number, "y": number, "w": number, "h": number}
       ]
     }
   ]
 }
 
-Coordinates: x and w are percentages of the page width; y and h are percentages of the page height (0-100). Origin is the top-left corner.
+Coordinates: x and w are percentages of the page width; y and h are percentages of the page height (0-100). Origin is the top-left corner, unless `anchor` says otherwise (see Anchors). `anchor` is optional; leave it out unless you place an item from another corner.
 Stacking: items later in the list are drawn on top.
 Page number: position in pages, from 1; not stored in project.json.
 Text: plain text only, no formatting. fontSize is in pt, 6 to 72, measured against the 148 mm page width so it scales with the preview.

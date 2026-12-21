@@ -21,8 +21,9 @@
           "type": "text",
           "text": "Saturday 14 June, 10:00 to 16:00\nMain hall, Elm Street",
           "fontSize": 14,
+          "anchor": "bl",
           "x": 8,
-          "y": 46,
+          "y": 42,
           "w": 84,
           "h": 12
         }
@@ -48,8 +49,9 @@
           "text": "Bring a friend. Kids welcome.",
           "fontSize": 12,
           "align": "right",
+          "anchor": "br",
           "x": 8,
-          "y": 80,
+          "y": 12,
           "w": 84,
           "h": 8
         }
