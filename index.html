@@ -362,7 +362,11 @@ function pageCard(p) {
       btn('+Text', () => addTextBox('Text', p)),
       btn('+Image', () => { selectPage(p.id); $('#imgfile').click(); }),
       btn('Delete', () => deletePage(p))),
-    el('div', { class: 'page' }, ...p.items.map((it) => itemEl(p, it))));
+    el('div', {
+      class: 'page',
+      // Double-click on empty page: a new text box at that point, ready to type in.
+      ondblclick: (e) => { if (e.target === e.currentTarget) addTextBox('', p, pointIn(e.currentTarget, e)); },
+    }, ...p.items.map((it) => itemEl(p, it))));
 }
 
 function itemEl(p, it) {
@@ -597,12 +601,17 @@ function pasteClip(c) {
   addItem(p, { ...it, id: uid(), x: r1(clamp(it.x + 3, 0, 100 - it.w)), y: r1(clamp(it.y + 3, 0, 100 - it.h)) });
 }
 
+// Mouse position as percent of a page element (may fall outside the page; placeAt clamps it).
+const pointIn = (pageEl, e) => {
+  const box = pageEl.getBoundingClientRect();
+  return { x: ((e.clientX - box.left) / box.width) * 100, y: ((e.clientY - box.top) / box.height) * 100 };
+};
+
 const hasDropData = (e) => [...(e.dataTransfer?.types || [])].some((t) => t === 'Files' || t === 'text/plain');
 
 // Image files become image items, dropped text becomes a text box; both are centred on the drop point.
 function dropOn(p, e) {
-  const box = e.currentTarget.querySelector('.page').getBoundingClientRect();
-  const pos = { x: ((e.clientX - box.left) / box.width) * 100, y: ((e.clientY - box.top) / box.height) * 100 };
+  const pos = pointIn(e.currentTarget.querySelector('.page'), e);
   const images = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith('image/'));
   if (images.length) {
     for (const f of images) addImage(f, p, pos).catch(fail);
