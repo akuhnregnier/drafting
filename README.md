@@ -23,6 +23,8 @@ Open the URL it prints (http://127.0.0.1:8765/) in any modern browser. An option
 
 - Edit the project title and page titles directly.
 - "Preview" in the header shows the pages read-only, as a bound booklet reads: page 1 on the right with a blank left side, then pages 2 and 3, 4 and 5, and so on. It is for reading only (no A4 imposition) and stays live while agents edit the project. "Edit" returns to the editor.
+- The editor lays the pages out the same way as Preview: in two columns when the window is wide enough, otherwise in one column in page order. Empty slots are just empty space. Drag a card's ✋ onto another card to move that page to its place.
+- A line at the top warns when the page count is not a multiple of 4 (a folded A4 booklet needs 4 pages per sheet) and says how many to add. It shows in both the editor and Preview, and updates as pages change or agents edit the project. Nothing is shown at 0 or a multiple of 4 pages.
 - Double-click an empty spot on a page to add a text box there and start typing.
 - The toolbar above the pages ("+ Page", "Duplicate", "Move left", "Move right", "+Text", "+Image") acts on the selected page. Select a page by clicking its card; click the empty background to clear the selection. With no page selected the toolbar buttons are disabled, except "+ Page", which adds a page at the end (or after the selected one).
 - Each card has a ✋ at top left: drag it onto another page to reorder. The 🗑 at top right deletes that page after a confirm. Pages that are not selected are dimmed.
