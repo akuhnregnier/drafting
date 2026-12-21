@@ -1,6 +1,7 @@
-// Zoom: the + and − buttons scale the pages only (x1.25 per step, 0.5 to 3, default 1, kept in
-// localStorage). Edit and Preview both follow it. At most two columns at any zoom; one column only
-// when two cards do not fit. Real server.py in a temp dir, real Chrome. Run: node zoom.js
+// Zoom: the + and − buttons scale the pages only (one step is x1.118, so two steps make x1.25; 0.5 to
+// 3, default 1, kept in localStorage; a value stored by the old x1.25 version is snapped to a step).
+// Edit and Preview both follow it. At most two columns at any zoom; one column only when two cards
+// do not fit. Real server.py in a temp dir, real Chrome. Run: node zoom.js
 const fs = require('fs');
 const path = require('path');
 const { startServer, raw, launch, sleep, CQW } = require('./harness');
@@ -86,6 +87,7 @@ let browser = null;
   }));
 
   // (1) Default, steps up to 3 and down to 0.5 (wide, 3 pages). Buttons clamp at the limits.
+  // One step is x1.25^(1/2): 10 presses up from 1 reach 3 (the limit), 17 presses down reach 0.5.
   let page = await newPage();
   let dir = await makeProject(pagesFor(3));
   await openDir(page, dir);
@@ -99,8 +101,8 @@ let browser = null;
     await page.click('#zoomIn');
     up.push(await pageWidth(page));
   }
-  R.upStepsX125 = up.every((w, i) => Math.abs(w - PAGE * Math.min(3, 1.25 ** i)) <= 1);
-  R.upClampsAt3 = up.length === 6 && Math.abs(up.at(-1) - 3 * PAGE) <= 1 && (await isDisabled(page, '#zoomIn'));
+  R.upStepsRoot125 = up.every((w, i) => Math.abs(w - PAGE * Math.min(3, 1.25 ** (i / 2))) <= 1);
+  R.upClampsAt3 = up.length === 11 && Math.abs(up.at(-1) - 3 * PAGE) <= 1 && (await isDisabled(page, '#zoomIn'));
   const cardAt3 = await page.$eval('#grid .card', (c) => c.getBoundingClientRect().width);
   R.cardChromeFixed = Math.abs(cardAt3 - (await pageWidth(page)) - 18) <= 1; // only the page zooms; the card adds 18px
   R.chromeUnchangedAt3 = JSON.stringify(await chromeSizes(page)) === JSON.stringify(chrome1);
@@ -110,7 +112,8 @@ let browser = null;
     await page.click('#zoomOut');
     down.push(await pageWidth(page));
   }
-  R.downStepsX08 = down.every((w, i) => Math.abs(w - PAGE * Math.max(0.5, 3 / 1.25 ** i)) <= 1);
+  // From 3 (step 10) down: each press is 1.25^(-1/2) until the limit at 0.5 (step -7).
+  R.downStepsRoot125 = down.length === 18 && down.every((w, i) => Math.abs(w - PAGE * Math.min(3, Math.max(0.5, 1.25 ** ((10 - i) / 2)))) <= 1);
   R.downClampsAtHalf = Math.abs(down.at(-1) - PAGE / 2) <= 1 && (await isDisabled(page, '#zoomOut'));
   R.chromeUnchangedAtHalf = JSON.stringify(await chromeSizes(page)) === JSON.stringify(chrome1);
   R.zoomNotSavedToProject = diskText(dir) === before; // zoom is a view setting, not project.json
@@ -128,7 +131,7 @@ let browser = null;
   await page.click('#preview');
   await page.waitForSelector('#grid .card');
 
-  // (3) Text scales with the page: the same share of the page width at every zoom, and the font grows by x1.25.
+  // (3) Text scales with the page: the same share of the page width at every zoom, and the font grows by x1.25 (two steps).
   await page.close();
   const textDir = await makeProject([{ id: 'a', title: 'T', items: [{ id: 't', type: 'text', text: 'Hello', fontSize: 12, x: 8, y: 30, w: 84, h: 14 }] }]);
   page = await newPage();
@@ -136,12 +139,12 @@ let browser = null;
   const t1 = await textFont(page);
   R.textShareOfPage = Math.abs(t1.px - t1.pw * 12 * CQW) < 0.5;
   await page.click('#zoomIn');
+  await page.click('#zoomIn');
   const t125 = await textFont(page);
   R.textGrowsX125 = Math.abs(t125.px / t1.px - 1.25) < 0.01 && Math.abs(t125.px - t125.pw * 12 * CQW) < 0.5;
-  await page.click('#zoomOut');
-  await page.click('#zoomOut');
+  for (let i = 0; i < 4; i++) await page.click('#zoomOut');
   const tHalf = await textFont(page);
-  // 1.25 then two steps down is 0.8 of the zoom-1 size.
+  // Two steps up then four steps down is 0.8 of the zoom-1 size.
   R.textShrinksWithHalf = Math.abs(tHalf.px / t1.px - 0.8) < 0.01 && Math.abs(tHalf.px - tHalf.pw * 12 * CQW) < 0.5;
   await page.click('#zoomIn');
   await page.click('#preview');
@@ -152,10 +155,10 @@ let browser = null;
   await page.waitForSelector('#grid .card');
   await page.close();
 
-  // (4) Zoomed to about 2 (3 steps) on a wide window: two columns, centred in edit and preview.
+  // (4) Zoomed to about 2 (6 steps) on a wide window: two columns, centred in edit and preview.
   page = await newPage();
   await openDir(page, dir);
-  for (let i = 0; i < 3; i++) await page.click('#zoomIn');
+  for (let i = 0; i < 6; i++) await page.click('#zoomIn');
   cards = await editPositions(page);
   R.twoXTwoColumns = JSON.stringify(positions(cards)) === JSON.stringify(EXPECT3) && Math.abs((await pageWidth(page)) - PAGE * 1.25 ** 3) <= 1;
   R.twoXCentred = Math.abs(blockCentre(cards) - (await mid(page))) <= 4;
@@ -184,15 +187,15 @@ let browser = null;
   // (6) At 0.5 on a narrow window two cards still fit: two columns, page 1 on the right.
   page = await newPage(NARROW);
   await openDir(page, dir);
-  for (let i = 0; i < 4; i++) await page.click('#zoomOut');
+  for (let i = 0; i < 7; i++) await page.click('#zoomOut'); // 7 steps from 1 reach 0.5
   cards = await editPositions(page);
-  R.halfNarrowTwoColumns = JSON.stringify(positions(cards)) === JSON.stringify(EXPECT3);
+  R.halfNarrowTwoColumns = JSON.stringify(positions(cards)) === JSON.stringify(EXPECT3) && Math.abs((await pageWidth(page)) - PAGE / 2) <= 1;
   await page.close();
 
   // (7) At about 2 on a 600px window two cards do not fit: one column in page order.
   page = await newPage(MID);
   await openDir(page, dir);
-  for (let i = 0; i < 3; i++) await page.click('#zoomIn');
+  for (let i = 0; i < 6; i++) await page.click('#zoomIn');
   cards = await editPositions(page);
   R.twoXMidOneColumn = cards.map((c) => c.title).join() === 'P1,P2,P3' && cards.every((c, i) => i === 0 || c.top > cards[i - 1].top);
   await page.close();
@@ -200,9 +203,9 @@ let browser = null;
   // (8) Zoom persists across reload; at the top limit the + stays disabled after reload.
   page = await newPage();
   await openDir(page, dir);
-  for (let i = 0; i < 3; i++) await page.click('#zoomIn');
+  for (let i = 0; i < 6; i++) await page.click('#zoomIn');
   const widthBefore = await pageWidth(page);
-  R.persistStored = Number(await page.evaluate(() => localStorage.getItem('drafting.zoom'))) > 1;
+  R.persistStored = Number(await page.evaluate(() => localStorage.getItem('drafting.zoomStep'))) === 6;
   await page.reload();
   await openDir(page, dir);
   R.persistWidth = Math.abs((await pageWidth(page)) - widthBefore) <= 0.5;
@@ -210,6 +213,16 @@ let browser = null;
   await page.reload();
   await openDir(page, dir);
   R.persistLimitDisabled = (await isDisabled(page, '#zoomIn')) && Math.abs((await pageWidth(page)) - 3 * PAGE) <= 1;
+  await page.close();
+
+  // (9) A zoom saved by the old x1.25 version (drafting.zoom = 1.5625, two old steps) loads at that size
+  // (the nearest step), and the old key is dropped once the new one is saved.
+  page = await newPage();
+  await page.goto(srv.url);
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('drafting.zoom', '1.5625'); }); // as saved before the upgrade
+  await openDir(page, dir);
+  R.oldZoomMigrates = Math.abs((await pageWidth(page)) - PAGE * 1.5625) <= 1
+    && (await page.evaluate(() => localStorage.getItem('drafting.zoom'))) === null;
   await page.close();
 
   R.pageErrors = errors.length ? errors : 'none';

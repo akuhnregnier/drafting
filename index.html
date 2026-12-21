@@ -408,24 +408,38 @@ function render() {
 
 // ---------- zoom (view only: scales the pages, not the UI) ----------
 
-const ZOOM_KEY = 'drafting.zoom';
-const ZOOM_MIN = 0.5, ZOOM_MAX = 3, ZOOM_STEP = 1.25;
+// Zoom is a step index n: zoom = 1.25^(n/2), so one step is x1.118 and two steps make the old x1.25.
+// The ends are clamped to 0.5 and 3 (1.25^-3.5 < 0.5 and 1.25^5 > 3), so both limits are reached exactly.
+const ZOOM_KEY = 'drafting.zoomStep';
+const ZOOM_OLD_KEY = 'drafting.zoom';   // the x1.25 version stored a zoom value here; read once, then removed
+const ZOOM_MIN = 0.5, ZOOM_MAX = 3, ZOOM_BASE = 1.25;
+const STEP_MIN = -7, STEP_MAX = 10;
+const zoomOf = (n) => clamp(Math.pow(ZOOM_BASE, n / 2), ZOOM_MIN, ZOOM_MAX);
+const stepOf = (z) => clamp(Math.round(2 * Math.log(clamp(z, ZOOM_MIN, ZOOM_MAX)) / Math.log(ZOOM_BASE)), STEP_MIN, STEP_MAX);
 const PAGE_PX = 242;  // page width at zoom 1, border included; cards add 18px of padding and border, which do not zoom
-let zoom = loadZoom();
+let zoomStep = loadZoomStep();
+let zoom = zoomOf(zoomStep);
 let gridTwo = null;   // whether the grid is laid out in two columns
 
-function loadZoom() {
+function loadZoomStep() {
   try {
-    const z = Number(localStorage.getItem(ZOOM_KEY));
-    return Number.isFinite(z) && z > 0 ? clamp(z, ZOOM_MIN, ZOOM_MAX) : 1;
-  } catch { return 1; }
+    const raw = localStorage.getItem(ZOOM_KEY);
+    if (raw !== null && Number.isInteger(Number(raw))) return clamp(Number(raw), STEP_MIN, STEP_MAX);
+    const old = Number(localStorage.getItem(ZOOM_OLD_KEY));
+    if (Number.isFinite(old) && old > 0) return stepOf(old); // old zoom value snapped to the nearest step
+  } catch { /* not kept */ }
+  return 0;
 }
 
-function setZoom(z) {
-  zoom = clamp(Math.round(z * 1e6) / 1e6, ZOOM_MIN, ZOOM_MAX);
-  try { localStorage.setItem(ZOOM_KEY, String(zoom)); } catch { /* not kept across reloads */ }
-  $('#zoomIn').disabled = zoom >= ZOOM_MAX;
-  $('#zoomOut').disabled = zoom <= ZOOM_MIN;
+function setZoomStep(n) {
+  zoomStep = clamp(n, STEP_MIN, STEP_MAX);
+  zoom = zoomOf(zoomStep);
+  try {
+    localStorage.setItem(ZOOM_KEY, String(zoomStep));
+    localStorage.removeItem(ZOOM_OLD_KEY);
+  } catch { /* not kept across reloads */ }
+  $('#zoomIn').disabled = zoomStep >= STEP_MAX;
+  $('#zoomOut').disabled = zoomStep <= STEP_MIN;
   layout();
 }
 
@@ -961,8 +975,8 @@ $('#zBack').addEventListener('click', () => stackItem('back'));
 $('#undo').addEventListener('click', undo);
 $('#redo').addEventListener('click', redo);
 $('#preview').addEventListener('click', () => setPreview(!previewing));
-$('#zoomIn').addEventListener('click', () => setZoom(zoom * ZOOM_STEP));
-$('#zoomOut').addEventListener('click', () => setZoom(zoom / ZOOM_STEP));
+$('#zoomIn').addEventListener('click', () => setZoomStep(zoomStep + 1));
+$('#zoomOut').addEventListener('click', () => setZoomStep(zoomStep - 1));
 // Clicking the empty grid background clears the page selection.
 $('#grid').addEventListener('pointerdown', (e) => { if (!previewing && e.target === e.currentTarget) selectPage(null); });
 
@@ -973,7 +987,7 @@ api('/api/base').then((res) => res.json())
 showStart().catch(fail);
 // Re-lays out when the window or a scrollbar changes the width (also runs once at start).
 new ResizeObserver(layout).observe(document.body);
-setZoom(zoom);
+setZoomStep(zoomStep);
 
 </script>
 </body>
