@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drafting</title>
+<style>
+[hidden]{display:none!important}
+body{margin:0;font:14px system-ui,sans-serif;background:#e9e9e9;color:#222}
+#start{max-width:480px;margin:15vh auto;text-align:center}
+.warn{color:#a00}
+header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:#fff;border-bottom:1px solid #ccc}
+.title{font:600 18px system-ui,sans-serif;border:1px solid transparent;padding:3px 4px;width:260px}
+.title:hover,.title:focus{border-color:#ccc}
+#folder,#status{color:#666;font-size:12px}
+#status{margin-left:auto}
+button{font:inherit;padding:3px 8px;cursor:pointer}
+#grid{display:flex;flex-wrap:wrap;gap:16px;padding:16px;align-items:flex-start}
+.card{width:260px;padding:8px;background:#fff;border:2px solid transparent;border-radius:6px;box-shadow:0 1px 3px #0003}
+.card.sel{border-color:#2a6df4}
+.pagehead{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.handle{cursor:grab;color:#888;user-select:none;padding:0 2px}
+.pagehead input{flex:1;min-width:0;font:inherit;border:1px solid transparent;padding:2px 4px}
+.pagehead input:hover,.pagehead input:focus{border-color:#ccc}
+.tools{display:flex;flex-wrap:wrap;gap:3px;margin-bottom:6px}
+.tools button{font-size:11px;padding:2px 5px}
+.page{position:relative;width:100%;aspect-ratio:148/210;background:#fff;border:1px solid #bbb;overflow:hidden;container-type:inline-size}
+.item{position:absolute;border:1px dashed #bbb;box-sizing:border-box}
+.item.sel{border:1px solid #2a6df4}
+.grip{position:absolute;left:0;right:0;top:0;height:8px;cursor:move}
+.item.sel .grip,.item:hover .grip{background:rgba(42,109,244,.25)}
+.rs{position:absolute;right:0;bottom:0;width:10px;height:10px;cursor:nwse-resize;background:#2a6df4;opacity:0}
+.item.sel .rs,.item:hover .rs{opacity:1}
+.txt{width:100%;height:100%;padding:8px 3px 2px;box-sizing:border-box;outline:none;overflow:hidden;white-space:pre-wrap;font:5cqw/1.25 Georgia,serif}
+.item img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="start">
+  <h1>Drafting</h1>
+  <p>A5 page previews for flyers and booklets, saved as plain files in a project folder.</p>
+  <button id="open">Open project folder…</button>
+  <p id="unsupported" class="warn" hidden></p>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <input id="title" class="title" placeholder="Project title">
+    <button id="addPage">+ Page</button>
+    <button id="delItem">Delete item</button>
+    <button id="reopen">Open folder…</button>
+    <span id="folder"></span>
+    <span id="status"></span>
+  </header>
+  <main id="grid"></main>
+</div>
+
+<input type="file" id="imgfile" accept="image/*" hidden>
+
+<script>
+'use strict';
+const PAGE_RATIO = 148 / 210; // A5 portrait width / height
+
+const CLAUDE_MD = `# Drafting project
+
+This folder is an A5 flyer/booklet draft made with the Drafting tool (index.html).
+Each page is a single A5 portrait page (148 x 210 mm).
+
+## Files
+- project.json: the whole project. It is the source of truth. Keep it valid JSON.
+- images/: image files referenced by image items.
+- CLAUDE.md: this file.
+
+## project.json
+{
+  "title": string,
+  "version": 1,
+  "pages": [                      // array order = page order
+    {
+      "id": string,
+      "title": string,
+      "items": [                  // array order = stacking order (later is on top)
+        {"id": string, "type": "text", "text": string, "x": number, "y": number, "w": number, "h": number},
+        {"id": string, "type": "image", "src": "images/<file>", "x": number, "y": number, "w": number, "h": number}
+      ]
+    }
+  ]
+}
+
+Coordinates: x and w are percentages of the page width; y and h are percentages of the page height (0-100). Origin is the top-left corner.
+
+## Status
+Drafts are rough sketches, not final content. Wording, layout and images may change.
+`;
+
+const $ = (s) => document.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2, 10);
+const r1 = (v) => Math.round(v * 10) / 10;
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+
+let dir = null;        // FileSystemDirectoryHandle of the project folder
+let project = null;    // in-memory project.json
+let selPage = null;    // selected page id
+let selItem = null;    // selected item id
+let dragPageId = null; // page being dragged in the grid
+let clip = null;       // internal page clipboard (JSON string)
+const urls = new Map(); // image src -> object URL
+
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else e.setAttribute(k, v);
+  }
+  e.append(...kids.filter((k) => k != null && k !== false));
+  return e;
+}
+const btn = (label, fn) => el('button', { onclick: fn }, label);
+const status = (msg) => { $('#status').textContent = msg; };
+const fail = (e) => { console.error(e); status('Error: ' + e.message); };
+
+// ---------- folder I/O ----------
+
+async function exists(name) {
+  try { await dir.getFileHandle(name); return true; } catch { return false; }
+}
+
+async function writeFile(path, data) {
+  const parts = path.split('/');
+  const name = parts.pop();
+  let d = dir;
+  for (const part of parts) d = await d.getDirectoryHandle(part, { create: true });
+  const w = await (await d.getFileHandle(name, { create: true })).createWritable();
+  await w.write(data);
+  await w.close();
+}
+
+async function imageUrl(src) {
+  if (!urls.has(src)) {
+    const imgs = await dir.getDirectoryHandle('images');
+    const file = await (await imgs.getFileHandle(src.split('/').pop())).getFile();
+    urls.set(src, URL.createObjectURL(file));
+  }
+  return urls.get(src);
+}
+
+let saveTimer = null;
+let chain = Promise.resolve();
+function save() {
+  if (!dir) return;
+  status('Unsaved changes…');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const text = JSON.stringify(project, null, 2);
+    chain = chain.then(() => writeFile('project.json', text))
+      .then(() => status('Saved'), (e) => status('Save failed: ' + e.message));
+  }, 500);
+}
+
+function newPage(title) { return { id: uid(), title, items: [] }; }
+function newProject(title) { return { title, version: 1, pages: [newPage('Page 1')] }; }
+function clonePage(p) {
+  return { id: uid(), title: p.title, items: p.items.map((it) => ({ ...it, id: uid() })) };
+}
+
+async function openFolder() {
+  let handle;
+  try {
+    handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+  } catch (e) {
+    if (e.name !== 'AbortError') fail(e);
+    return;
+  }
+  dir = handle;
+  let isNew = false;
+  try {
+    if (await exists('project.json')) {
+      const file = await (await dir.getFileHandle('project.json')).getFile();
+      project = JSON.parse(await file.text());
+      if (!Array.isArray(project.pages)) throw new Error('project.json has no pages array');
+    } else {
+      project = newProject(dir.name);
+      isNew = true;
+    }
+    if (!project.pages.length) project.pages.push(newPage('Page 1'));
+    if (!(await exists('CLAUDE.md'))) await writeFile('CLAUDE.md', CLAUDE_MD);
+  } catch (e) {
+    dir = null;
+    return fail(e);
+  }
+  urls.forEach((u) => URL.revokeObjectURL(u));
+  urls.clear();
+  selPage = project.pages[0].id;
+  selItem = null;
+  $('#title').value = project.title ?? '';
+  $('#folder').textContent = dir.name;
+  $('#start').hidden = true;
+  $('#app').hidden = false;
+  render();
+  if (isNew) save();
+  status('Opened ' + dir.name);
+}
+
+// ---------- rendering ----------
+
+function render() {
+  $('#grid').replaceChildren(...project.pages.map(pageCard));
+}
+
+function setPos(box, it) {
+  box.style.left = it.x + '%';
+  box.style.top = it.y + '%';
+  box.style.width = it.w + '%';
+  box.style.height = it.h + '%';
+}
+
+function pageCard(p) {
+  return el('div', {
+    class: 'card',
+    'data-id': p.id,
+    ondragover: (e) => { if (dragPageId) e.preventDefault(); },
+    ondrop: (e) => {
+      e.preventDefault();
+      if (dragPageId) movePage(dragPageId, project.pages.indexOf(p));
+      dragPageId = null;
+    },
+    onpointerdown: (e) => selectPage(p.id, e.target.closest('.item')?.dataset.id ?? null),
+  },
+    el('div', { class: 'pagehead' },
+      el('span', {
+        class: 'handle', title: 'Drag to reorder', draggable: 'true',
+        ondragstart: (e) => { dragPageId = p.id; e.dataTransfer.setData('text/plain', p.id); },
+        ondragend: () => { dragPageId = null; },
+      }, '⠿'),
+      el('input', { value: p.title, oninput: (e) => { p.title = e.target.value; save(); } })),
+    el('div', { class: 'tools' },
+      btn('←', () => movePage(p.id, project.pages.indexOf(p) - 1)),
+      btn('→', () => movePage(p.id, project.pages.indexOf(p) + 1)),
+      btn('Dup', () => duplicatePage(p)),
+      btn('Copy', () => copyPage(p)),
+      btn('Paste', () => pastePage(p)),
+      btn('+Text', () => { selectPage(p.id); addItem(p, { id: uid(), type: 'text', text: 'Text', x: 10, y: 10, w: 60, h: 15 }); }),
+      btn('+Image', () => { selectPage(p.id); $('#imgfile').click(); }),
+      btn('Delete', () => deletePage(p))),
+    el('div', { class: 'page' }, ...p.items.map((it) => itemEl(p, it))));
+}
+
+function itemEl(p, it) {
+  const box = el('div', { class: 'item', 'data-id': it.id });
+  setPos(box, it);
+  let content;
+  if (it.type === 'image') {
+    content = el('img', { alt: '' });
+    imageUrl(it.src)
+      .then((u) => { content.src = u; })
+      .catch(() => { content.alt = 'missing file: ' + it.src; });
+  } else {
+    content = el('div', {
+      class: 'txt', contenteditable: 'true', spellcheck: 'false',
+      oninput: (e) => { it.text = e.target.innerText; save(); },
+      onpaste: pasteText,
+    }, it.text);
+  }
+  box.append(
+    el('div', { class: 'grip', onpointerdown: (e) => startDrag(e, p, it, box, 'move') }),
+    content,
+    el('div', { class: 'rs', onpointerdown: (e) => startDrag(e, p, it, box, 'resize') }));
+  return box;
+}
+
+// Drag (move) or resize an item by its grip / corner handle. Pointer events on window
+// so the gesture keeps working when the pointer leaves the item.
+function startDrag(e, p, it, box, mode) {
+  e.preventDefault();
+  e.stopPropagation();
+  selectPage(p.id, it.id);
+  const pr = box.parentElement.getBoundingClientRect();
+  const sx = e.clientX, sy = e.clientY;
+  const [ox, oy, ow, oh] = [it.x, it.y, it.w, it.h];
+  const move = (ev) => {
+    const dx = ((ev.clientX - sx) / pr.width) * 100;
+    const dy = ((ev.clientY - sy) / pr.height) * 100;
+    if (mode === 'move') {
+      it.x = r1(clamp(ox + dx, 0, 100 - it.w));
+      it.y = r1(clamp(oy + dy, 0, 100 - it.h));
+    } else {
+      it.w = r1(clamp(ow + dx, 3, 100 - it.x));
+      it.h = r1(clamp(oh + dy, 3, 100 - it.y));
+    }
+    setPos(box, it);
+  };
+  const up = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    save();
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+}
+
+// Selection only toggles CSS classes, so pointer handlers never re-render mid-gesture.
+function selectPage(pageId, itemId = null) {
+  selPage = pageId;
+  selItem = itemId;
+  document.querySelectorAll('.card').forEach((c) => c.classList.toggle('sel', c.dataset.id === pageId));
+  document.querySelectorAll('.item').forEach((i) => i.classList.toggle('sel', i.dataset.id === itemId));
+}
+
+const curPage = () => project.pages.find((p) => p.id === selPage);
+
+function focusItem(id) {
+  document.querySelector(`.item[data-id="${id}"] .txt`)?.focus();
+}
+
+// ---------- item operations ----------
+
+function addItem(p, it) {
+  p.items.push(it);
+  render();
+  selectPage(p.id, it.id);
+  focusItem(it.id);
+  save();
+}
+
+async function addImage(file) {
+  const p = curPage();
+  if (!p) return status('Select a page first');
+  const bmp = await createImageBitmap(file);
+  const ext = (file.name.match(/\.(\w+)$/)?.[1] || file.type.split('/')[1] || 'png').toLowerCase();
+  const src = `images/${uid()}.${ext}`;
+  await writeFile(src, file);
+  const w = 50;
+  const h = r1(w * PAGE_RATIO * (bmp.height / bmp.width));
+  bmp.close();
+  addItem(p, { id: uid(), type: 'image', src, x: r1((100 - w) / 2), y: 10, w, h });
+}
+
+function pasteText(e) {
+  e.preventDefault();
+  document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
+}
+
+function deleteItem() {
+  const p = curPage();
+  if (!p || !selItem) return;
+  p.items = p.items.filter((i) => i.id !== selItem);
+  selItem = null;
+  render();
+  selectPage(p.id);
+  save();
+}
+
+// ---------- page operations ----------
+
+function insertPage(p, at) {
+  project.pages.splice(at, 0, p);
+  render();
+  selectPage(p.id);
+  save();
+}
+
+function duplicatePage(p) {
+  const copy = clonePage(p);
+  copy.title += ' (copy)';
+  insertPage(copy, project.pages.indexOf(p) + 1);
+}
+
+function deletePage(p) {
+  if (!confirm(`Delete "${p.title}"?`)) return;
+  project.pages = project.pages.filter((x) => x !== p);
+  if (!project.pages.length) project.pages.push(newPage('Page 1'));
+  render();
+  selectPage(project.pages[0].id);
+  save();
+}
+
+function movePage(id, to) {
+  const from = project.pages.findIndex((p) => p.id === id);
+  if (from < 0 || to < 0 || to >= project.pages.length || from === to) return;
+  const [p] = project.pages.splice(from, 1);
+  project.pages.splice(to, 0, p);
+  render();
+  selectPage(p.id);
+  save();
+}
+
+async function copyPage(p) {
+  clip = JSON.stringify({ drafting: 'page', page: p });
+  try {
+    await navigator.clipboard.writeText(clip);
+    status('Page copied');
+  } catch {
+    status('Page copied (internal clipboard only)');
+  }
+}
+
+async function pastePage(p) {
+  let text = null;
+  try { text = await navigator.clipboard.readText(); } catch { /* fall back to internal clipboard */ }
+  const isPage = (t) => {
+    try { return JSON.parse(t)?.drafting === 'page' && Array.isArray(JSON.parse(t).page.items); }
+    catch { return false; }
+  };
+  const src = [text, clip].find((t) => typeof t === 'string' && isPage(t));
+  if (!src) return status('Nothing to paste: copy a page first');
+  insertPage(clonePage(JSON.parse(src).page), project.pages.indexOf(p) + 1);
+}
+
+// ---------- global handlers ----------
+
+document.addEventListener('paste', (e) => {
+  const a = document.activeElement;
+  if (!project || a.isContentEditable || a.matches('input, textarea')) return;
+  const item = [...(e.clipboardData?.items || [])].find((i) => i.kind === 'file' && i.type.startsWith('image/'));
+  if (!item) return;
+  e.preventDefault();
+  addImage(item.getAsFile()).catch(fail);
+});
+
+document.addEventListener('keydown', (e) => {
+  const a = document.activeElement;
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selItem && !a.isContentEditable && !a.matches('input, textarea')) {
+    e.preventDefault();
+    deleteItem();
+  }
+});
+
+$('#title').addEventListener('input', (e) => { project.title = e.target.value; save(); });
+$('#imgfile').addEventListener('change', (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (f) addImage(f).catch(fail);
+});
+$('#open').addEventListener('click', () => openFolder());
+$('#reopen').addEventListener('click', () => openFolder());
+$('#addPage').addEventListener('click', () => {
+  if (project) insertPage(newPage('Page ' + (project.pages.length + 1)), project.pages.length);
+});
+$('#delItem').addEventListener('click', deleteItem);
+
+if (!('showDirectoryPicker' in window)) {
+  $('#unsupported').textContent = 'Drafting needs the File System Access API, which is only in Chromium browsers (Chrome, Edge) on desktop. This browser cannot save to a project folder.';
+  $('#unsupported').hidden = false;
+  $('#open').disabled = true;
+} else if (!window.isSecureContext) {
+  $('#unsupported').textContent = 'Open this page from http://localhost (see README.md). Folder access needs a secure context.';
+  $('#unsupported').hidden = false;
+}
+</script>
+</body>
+</html>
