@@ -75,3 +75,6 @@ jobs:
       - name: Anchor tests
         run: node tests/anchor.js
 
+      - name: Goto tests
+        run: node tests/goto.js
+
