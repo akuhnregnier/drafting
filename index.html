@@ -54,6 +54,7 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
 .fs{position:absolute;left:2px;bottom:2px;display:flex;gap:2px;opacity:0}
 .item:hover .fs,.item:focus-within .fs{opacity:1}
 .fs button{font-size:10px;line-height:14px;padding:0 4px}
+.fs button.on{background:#000;color:#fff;font-weight:bold} /* active alignment: inverted */
 .item img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
 #grid.preview{display:block;padding:16px var(--side)}
 .spread{display:flex;justify-content:center;margin-bottom:16px}
@@ -575,10 +576,13 @@ function itemEl(p, it, readonly = false) {
       onpaste: pasteText,
     }, it.text);
     content.style.fontSize = fontSizeOf(it) * CQW_PER_PT + 'cqw';
+    content.style.textAlign = alignOf(it);
     if (!readonly) {
       fsBar = el('div', { class: 'fs' },
         el('button', { 'aria-label': 'Smaller text', onclick: () => changeFontSize(it, content, -2) }, 'A-'),
-        el('button', { 'aria-label': 'Larger text', onclick: () => changeFontSize(it, content, 2) }, 'A+'));
+        el('button', { 'aria-label': 'Larger text', onclick: () => changeFontSize(it, content, 2) }, 'A+'),
+        alignButton(it, content, 'left', 'L'),
+        alignButton(it, content, 'right', 'R'));
     }
   }
   if (readonly) {
@@ -635,6 +639,29 @@ function startDrag(e, p, it, box, mode) {
 function changeFontSize(it, content, delta) {
   it.fontSize = clamp(fontSizeOf(it) + delta, 6, 72);
   content.style.fontSize = fontSizeOf(it) * CQW_PER_PT + 'cqw';
+  save();
+}
+
+// Text alignment: "right" when set, otherwise left (missing or unknown values). The field is only written by the L / R buttons.
+const alignOf = (it) => (it.align === 'right' ? 'right' : 'left');
+function alignButton(it, content, align, label) {
+  const on = alignOf(it) === align;
+  return el('button', {
+    'data-align': align, class: on ? 'on' : '', 'aria-pressed': String(on),
+    title: 'Align ' + align, 'aria-label': 'Align ' + align,
+    onclick: () => setAlign(it, content, align),
+  }, label);
+}
+
+// One undo step per click. Updates the text box and the L / R buttons in place.
+function setAlign(it, content, align) {
+  it.align = align;
+  content.style.textAlign = align;
+  for (const b of content.parentElement.querySelectorAll('.fs [data-align]')) {
+    const on = b.dataset.align === align;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
   save();
 }
 
