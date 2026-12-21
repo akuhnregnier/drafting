@@ -56,3 +56,6 @@ jobs:
 
       - name: Booklet layout tests
         run: node tests/booklet.js
+
+      - name: Zoom tests
+        run: node tests/zoom.js

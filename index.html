@@ -16,11 +16,13 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
 .title{font:inherit;width:260px}
 .base{margin:0;padding:6px 8px;border-bottom:1px solid #000;word-break:break-all}
 #status{margin-left:auto}
-#grid{display:flex;flex-direction:column;align-items:center;gap:16px;padding:16px}
-/* Two cards (260px each) with the gap and padding need 568px: below that, one column in page order. */
-@media (min-width:568px){#grid:not(.preview){display:grid;grid-template-columns:260px 260px;justify-content:center;align-items:start}}
+:root{--pw:242px;--cw:calc(var(--pw) + 18px)} /* page width (border included) and card width (page plus the card's 18px padding and border); zoom sets --pw */
+#grid{display:flex;flex-direction:column;gap:16px;padding:16px}
+#grid>*{margin-inline:auto} /* centred; a column wider than the window overflows to the right only */
+/* Two columns (class set when two cards fit, see fitsTwo): 2 cards + 16px gap + 2 x 16px padding. */
+#grid.two{display:grid;grid-template-columns:var(--cw) var(--cw);column-gap:16px;justify-content:center;align-items:start}
 .warn-pages{margin:8px 16px 0}
-.card{box-sizing:border-box;width:260px;padding:8px;background:#fff;border:1px solid #000}
+.card{box-sizing:border-box;width:var(--cw);padding:8px;background:#fff;border:1px solid #000}
 .card.sel{outline:2px solid #000}
 .card:not(.sel){opacity:.6}
 .pagehead{display:flex;gap:6px;align-items:center;margin-bottom:6px}
@@ -42,7 +44,8 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
 .item img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
 #grid.preview{display:block;padding:16px}
 .spread{display:flex;justify-content:center;margin-bottom:16px}
-.leaf{width:min(300px,50%)}
+.spread.single{width:max-content} /* one page per row in one column; margin-inline:auto centres it */
+.leaf{width:var(--pw)}
 .leaf .page,.leaf .slot{box-sizing:border-box}
 .ptitle{min-height:1.4em}
 .slot{aspect-ratio:148/210}
@@ -64,6 +67,8 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
     <button id="delItem">Delete item</button>
     <button id="undo" disabled>Undo</button>
     <button id="redo" disabled>Redo</button>
+    <button id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button>
+    <button id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button>
     <button id="preview">Preview</button>
     <button id="projects">All projects</button>
     <span id="status" class="warn"></span>
@@ -360,11 +365,50 @@ async function backToList() {
 // ---------- rendering ----------
 
 function render() {
-  const preview = previewing;
-  $('#grid').classList.toggle('preview', preview);
-  $('#grid').replaceChildren(...(preview ? bookletRows() : project.pages.map((p, i) => pageCard(p, i))));
+  const grid = $('#grid');
+  gridTwo = fitsTwo();
+  grid.classList.toggle('preview', previewing);
+  grid.classList.toggle('two', gridTwo && !previewing);
+  grid.replaceChildren(...(previewing ? bookletRows(gridTwo) : project.pages.map((p, i) => pageCard(p, i))));
   selectPage(selPage, selItem);
   updateWarnPages();
+}
+
+// ---------- zoom (view only: scales the pages, not the UI) ----------
+
+const ZOOM_KEY = 'drafting.zoom';
+const ZOOM_MIN = 0.5, ZOOM_MAX = 3, ZOOM_STEP = 1.25;
+const PAGE_PX = 242;  // page width at zoom 1, border included; cards add 18px of padding and border, which do not zoom
+let zoom = loadZoom();
+let gridTwo = null;   // whether the grid is laid out in two columns
+
+function loadZoom() {
+  try {
+    const z = Number(localStorage.getItem(ZOOM_KEY));
+    return Number.isFinite(z) && z > 0 ? clamp(z, ZOOM_MIN, ZOOM_MAX) : 1;
+  } catch { return 1; }
+}
+
+function setZoom(z) {
+  zoom = clamp(Math.round(z * 1e6) / 1e6, ZOOM_MIN, ZOOM_MAX);
+  try { localStorage.setItem(ZOOM_KEY, String(zoom)); } catch { /* not kept across reloads */ }
+  $('#zoomIn').disabled = zoom >= ZOOM_MAX;
+  $('#zoomOut').disabled = zoom <= ZOOM_MIN;
+  layout();
+}
+
+// Two columns need two cards, the 16px gap and 16px padding on each side of the grid.
+const fitsTwo = () => document.documentElement.clientWidth >= 2 * (PAGE_PX * zoom + 18) + 48;
+
+// Sets the page width for the zoom and switches the layout when two cards stop (or start) fitting.
+// Edit only toggles a class; Preview re-renders because its rows differ.
+function layout() {
+  document.documentElement.style.setProperty('--pw', PAGE_PX * zoom + 'px');
+  const two = fitsTwo();
+  if (!project) return;
+  if (previewing && two !== gridTwo) return render();
+  gridTwo = two;
+  $('#grid').classList.toggle('two', two && !previewing);
 }
 
 // A folded A4 booklet is printed in sheets of 4 pages. Shown in both edit and preview.
@@ -388,9 +432,11 @@ const bookletSlot = (i) => {
 
 // ---------- preview (read-only booklet) ----------
 
-// Preview mode: pages as a bound booklet reads, one spread (row) per pair of slots.
+// Preview mode: pages as a bound booklet reads, one spread (row) per pair of slots. In one column
+// (two cards do not fit) each page is a row of its own, in page order.
 let previewing = false;
-function bookletRows() {
+function bookletRows(two) {
+  if (!two) return project.pages.map((p) => el('div', { class: 'spread single' }, leafOf(p)));
   const rows = [];
   project.pages.forEach((p, i) => {
     const { row, side } = bookletSlot(i);
@@ -846,6 +892,8 @@ $('#delItem').addEventListener('click', deleteItem);
 $('#undo').addEventListener('click', undo);
 $('#redo').addEventListener('click', redo);
 $('#preview').addEventListener('click', () => setPreview(!previewing));
+$('#zoomIn').addEventListener('click', () => setZoom(zoom * ZOOM_STEP));
+$('#zoomOut').addEventListener('click', () => setZoom(zoom / ZOOM_STEP));
 // Clicking the empty grid background clears the page selection.
 $('#grid').addEventListener('pointerdown', (e) => { if (!previewing && e.target === e.currentTarget) selectPage(null); });
 
@@ -854,6 +902,9 @@ api('/api/base').then((res) => res.json())
   .then(({ path }) => { $('#base').textContent = 'Projects folder: ' + path; })
   .catch(fail);
 showStart().catch(fail);
+// Re-lays out when the window or a scrollbar changes the width (also runs once at start).
+new ResizeObserver(layout).observe(document.body);
+setZoom(zoom);
 
 </script>
 </body>
