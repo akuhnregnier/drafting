@@ -1,6 +1,6 @@
 # Drafting
 
-A small browser tool for sketching A5 flyer and booklet pages. Each page is an A5 portrait preview with text boxes and images. Projects are saved as plain files in a folder you choose, so they can be read and edited by hand or by an AI agent.
+A small browser tool for sketching A5 flyer and booklet pages. Each page is an A5 portrait preview with text boxes and images. Projects are saved as plain files in the folder you start the server from, so they can be read and edited by hand or by an AI agent.
 
 Single static `index.html`, no build step, no dependencies.
 
