@@ -28,7 +28,7 @@ Open the URL it prints (http://127.0.0.1:8765/) in any modern browser. An option
 - Insert an image with "+Image" or by pasting an image (when no text is focused).
 - Select an item (or a page by its handle) and use Ctrl/Cmd+C, X and V to copy, cut and paste it. A pasted item lands on the current page, a pasted page goes after the selected one. Pasting plain text makes a text box.
 - Drag an image file or text from another app or window onto a page to place it where you drop it.
-- Select an item and press Delete or Backspace, or use "Delete item".
+- Click an item's top strip, border or picture to select it without editing its text. Delete or Backspace removes the selected item (or use "Delete item"). Click inside a text box to edit it; Escape leaves the text and keeps the item selected.
 - Changes autosave about 500 ms after you stop editing.
 
 ## Project format

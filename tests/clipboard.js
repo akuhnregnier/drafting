@@ -26,11 +26,8 @@ const CLIP = 'application/x-drafting+json';
   const item = (i) => card().locator('.item').nth(i);
   const itemWithText = (t) => card().locator('.item', { has: page.locator('.txt', { hasText: t }) });
 
-  // Real selection: click the item's grip (or the page's Drag handle), then drop any focus.
-  const selectItem = async (locator) => {
-    await locator.locator('.grip').click();
-    await page.evaluate(() => document.activeElement?.blur());
-  };
+  // Real selection: click the item's grip (selects the item, not its text), or the page's Drag handle.
+  const selectItem = (locator) => locator.locator('.grip').click();
   const selectPageCard = async () => {
     await card().locator('.handle').click();
     await page.evaluate(() => document.activeElement?.blur());
@@ -150,6 +147,39 @@ const CLIP = 'application/x-drafting+json';
   await page.keyboard.press('Delete');
   await idle();
   R.deleteRemovesSelected = items().length === before - 1 && !items().some((i) => i.text === 'Dropped noteXYZ');
+
+  // (12) Selection and keys. A grip click selects the item and moves focus to it, not into its text.
+  // Delete and Backspace act on that selection. Inside a text box they stay native, and Escape leaves
+  // the text with the item still selected.
+  const beforeSel = items().length;
+  await selectItem(item(4));
+  R.gripSelectFocusesItem = await page.evaluate(() => {
+    const a = document.activeElement;
+    return a.classList.contains('item') && a === document.querySelector('.item.sel');
+  });
+  const selectedId = items()[4].id;
+  await page.keyboard.press('Backspace');
+  await idle();
+  R.backspaceRemovesSelected = items().length === beforeSel - 1 && !items().some((i) => i.id === selectedId);
+
+  const pb = await card().locator('.page').boundingBox();
+  await card().locator('.page').dblclick({ position: { x: pb.width * 0.5, y: pb.height * 0.9 } });
+  await page.keyboard.type('Edit me');
+  await idle();
+  const editing = items().length;
+  await page.keyboard.press('Backspace');
+  await idle();
+  R.backspaceInTextIsNative = items().length === editing && items().some((i) => i.text === 'Edit m');
+
+  const boxId = items().at(-1).id;
+  await page.keyboard.press('Escape');
+  R.escapeKeepsSelection = await page.evaluate((id) => {
+    const a = document.activeElement;
+    return a.classList.contains('item') && a.dataset.id === id && document.querySelector('.item.sel')?.dataset.id === id;
+  }, boxId);
+  await page.keyboard.press('Delete');
+  await idle();
+  R.deleteAfterEscapeRemoves = items().length === editing - 1 && !items().some((i) => i.id === boxId);
 
   // (11) Copy a whole page, paste: a new page after it, with fresh page and item ids.
   await selectPageCard();

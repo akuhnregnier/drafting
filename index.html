@@ -26,6 +26,7 @@ header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;f
 .tools button{font-size:11px;padding:2px 5px}
 .page{position:relative;width:100%;aspect-ratio:148/210;background:#fff;border:1px solid #000;overflow:hidden;container-type:inline-size}
 .item{position:absolute;border:1px dashed #888;box-sizing:border-box}
+.item:focus{outline:none}
 .item.sel{border:1px solid #000}
 .grip{position:absolute;left:0;right:0;top:0;height:8px;cursor:move}
 .rs{position:absolute;right:0;bottom:0;width:10px;height:10px;cursor:nwse-resize;background:#000;opacity:0}
@@ -370,7 +371,8 @@ function pageCard(p) {
 }
 
 function itemEl(p, it) {
-  const box = el('div', { class: 'item', 'data-id': it.id });
+  // tabindex makes the item focusable, so a selected item (not its text) holds the keyboard focus.
+  const box = el('div', { class: 'item', 'data-id': it.id, tabindex: '-1' });
   setPos(box, it);
   let content, fsBar = null;
   if (it.type === 'image') {
@@ -398,9 +400,9 @@ function itemEl(p, it) {
 // Drag (move) or resize an item by its grip / corner handle. Pointer events on window
 // so the gesture keeps working when the pointer leaves the item.
 function startDrag(e, p, it, box, mode) {
-  e.preventDefault(); // keeps focus where it is, so the grip must drop any text box focus itself
+  e.preventDefault(); // no default focus change, so move focus to the item here (leaves text editing)
   e.stopPropagation();
-  document.activeElement?.blur();
+  box.focus();
   selectPage(p.id, it.id);
   const pr = box.parentElement.getBoundingClientRect();
   const sx = e.clientX, sy = e.clientY;
@@ -640,11 +642,24 @@ document.addEventListener('paste', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (!project || typing() || document.activeElement.matches('button')) return;
-  if (e.key !== 'Delete' && e.key !== 'Backspace') return;
-  e.preventDefault();
-  if (selItem) deleteItem();
-  else if (selPage) deletePage(curPage());
+  if (!project) return;
+  const a = document.activeElement;
+  if (e.key === 'Escape' && a.classList.contains('txt')) {
+    // Leaves text editing; the item stays selected and focused, so Delete and Backspace act on it.
+    e.preventDefault();
+    const box = a.closest('.item');
+    selectPage(selPage, box.dataset.id);
+    box.focus();
+    return;
+  }
+  if (typing() || (e.key !== 'Delete' && e.key !== 'Backspace')) return; // while typing, keys stay native
+  if (selItem) {
+    e.preventDefault();
+    deleteItem();
+  } else if (selPage && !a.matches('button')) {
+    e.preventDefault();
+    deletePage(curPage());
+  }
 });
 
 $('#title').addEventListener('input', (e) => { project.title = e.target.value; save(); });
