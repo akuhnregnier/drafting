@@ -35,3 +35,6 @@ jobs:
 
       - name: Font size tests
         run: node tests/fontsize.js
+
+      - name: Base folder tests
+        run: node tests/base.js
