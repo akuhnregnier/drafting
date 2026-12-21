@@ -7,16 +7,16 @@ Single static `index.html`, no build step, no dependencies.
 ## Usage
 
 ```sh
-cd ~/flyers && python3 /path/to/drafting/server.py
+cd <any-directory> && python3 /path/to/drafting/server.py
 ```
 
 Open the URL it prints (http://127.0.0.1:8765/) in any modern browser. An optional port argument changes the default: `python3 /path/to/drafting/server.py 9000`. Stop it with Ctrl+C.
 
 - The server needs only Python 3 and listens on 127.0.0.1 only. Run it from the directory that should hold your projects.
 - The start page lists the projects in that directory (sub-folders that contain a `project.json`). Click "New project…" and enter a title.
-- A new project creates `~/flyers/<slug>/` with `project.json`, `images/` and `CLAUDE.md`. The slug comes from the title and gets a number suffix if it is taken. The folder name is fixed at creation, so renaming the title does not rename the folder.
+- A new project creates `<any-directory>/<slug>/` with `project.json`, `images/` and `CLAUDE.md`. The slug comes from the title and gets a number suffix if it is taken. The folder name is fixed at creation, so renaming the title does not rename the folder.
 - Reopening the server later lists the same projects. "All projects" in the header returns to the list.
-- To try the example, copy it into your projects directory first: `cp -R /path/to/drafting/example-project ~/flyers/`.
+- To try the example, copy it into your projects directory first: `cp -R /path/to/drafting/example-project <any-directory>/`.
 
 ## Using it
 
