@@ -7,6 +7,7 @@
 <style>
 [hidden]{display:none!important}
 body{margin:0;font:14px system-ui,sans-serif;background:#fff;color:#000}
+html{overflow-anchor:none} /* zoom re-centres the view itself; browser scroll anchoring would fight it */
 /* Monochrome UI: only greys (r=g=b). Focus, selection and states use weight, borders or inversion. */
 ::selection{background:#000;color:#fff}
 :focus-visible{outline:2px solid #000;outline-offset:2px}
@@ -469,6 +470,52 @@ function setZoomStep(n) {
   layout();
 }
 
+// Zoom keeps the point at the centre of the visible area (below the sticky header, horizontally the viewport
+// centre) on screen. The point is kept as (page, fraction of that page's card); if it is in a gap, the nearest
+// card is used with the fractions clamped (a tie goes to the earlier card, the left one in a row). Measured
+// before the change and placed after it, in the same task, so nothing paints in between.
+const visibleCentre = () => ({
+  x: document.documentElement.clientWidth / 2,
+  y: ($('header').offsetHeight + document.documentElement.clientHeight) / 2, // the header's stuck position
+});
+
+// Cards (edit) and leaves (preview) of the pages in the grid, with the page's index; blank slots have no page.
+function pageBoxes() {
+  return [...$('#grid').querySelectorAll('.card, .leaf[data-id]')]
+    .map((el) => ({ el, i: project.pages.findIndex((p) => p.id === el.dataset.id) }));
+}
+
+function centrePoint() {
+  const { x, y } = visibleCentre();
+  let best = null;
+  for (const { el, i } of pageBoxes()) {
+    const r = el.getBoundingClientRect();
+    const d = Math.hypot(x - clamp(x, r.left, r.right), y - clamp(y, r.top, r.bottom));
+    if (!best || d < best.d) best = { d, i, fx: clamp((x - r.left) / r.width, 0, 1), fy: clamp((y - r.top) / r.height, 0, 1) };
+  }
+  return best;
+}
+
+// Scrolls so the recorded fraction of its page lies at the visible centre (the clamp at the ends of the document
+// may keep it off-centre there).
+function restoreCentre(pt) {
+  const box = pageBoxes().find((b) => b.i === pt.i);
+  if (!box) return;
+  const { x, y } = visibleCentre();
+  const r = box.el.getBoundingClientRect();
+  window.scrollTo(window.scrollX + r.left + pt.fx * r.width - x, window.scrollY + r.top + pt.fy * r.height - y);
+}
+
+function zoomBy(d) {
+  const next = clamp(zoomStep + d, STEP_MIN, STEP_MAX);
+  if (next === zoomStep) return;
+  const pt = project ? centrePoint() : null;
+  roomBelow();
+  setZoomStep(next);
+  if (pt) restoreCentre(pt);
+  updateIndicator();
+}
+
 // Two columns need two cards, the 16px gap and the side padding on each side of the grid (--side in CSS).
 const SIDE_PX = 3;
 const fitsTwo = () => document.documentElement.clientWidth >= 2 * (PAGE_PX * zoom + 18) + 16 + 2 * SIDE_PX;
@@ -542,6 +589,11 @@ function scheduleIndicator() {
   if (!indicatorFrame) indicatorFrame = requestAnimationFrame(() => { indicatorFrame = 0; updateIndicator(); });
 }
 
+// Room below the last row, so any row (and the centre of the view on the last page) can reach the top or middle.
+function roomBelow() {
+  $('#app').style.paddingBottom = window.innerHeight + 'px';
+}
+
 // Enter: scroll so the row of the typed page is at the top, just below the sticky header. Out of range is
 // clamped to 1..N; anything that is not a whole number restores the shown page.
 function gotoPage() {
@@ -555,7 +607,7 @@ function gotoPage() {
   // The header is sticky at the top once scrolled, so its height (not its current position, which is below the
   // folder line at scroll 0) is the line the row must sit under.
   const headerH = $('header').offsetHeight;
-  $('#app').style.paddingBottom = window.innerHeight + 'px'; // room below the last row, so any row can reach the top
+  roomBelow();
   window.scrollTo({ top: Math.max(0, target.getBoundingClientRect().top + window.scrollY - headerH) });
   updateIndicator(); // measured now, so the shown page is the target row's LHS page
   input.blur();
@@ -589,7 +641,7 @@ function bookletRows(two) {
 
 function leafOf(p) {
   if (!p) return el('div', { class: 'leaf' }, el('div', { class: 'ptitle' }), el('div', { class: 'slot' }));
-  return el('div', { class: 'leaf' }, pageNumber(p), el('div', { class: 'ptitle' }, p.title), pageSurface(p, true));
+  return el('div', { class: 'leaf', 'data-id': p.id }, pageNumber(p), el('div', { class: 'ptitle' }, p.title), pageSurface(p, true));
 }
 
 // Page number = position in project.pages, from 1. Derived at render time, never stored.
@@ -1160,8 +1212,8 @@ for (const b of document.querySelectorAll('#anchors button')) b.addEventListener
 $('#undo').addEventListener('click', undo);
 $('#redo').addEventListener('click', redo);
 $('#preview').addEventListener('click', () => setPreview(!previewing));
-$('#zoomIn').addEventListener('click', () => setZoomStep(zoomStep + 1));
-$('#zoomOut').addEventListener('click', () => setZoomStep(zoomStep - 1));
+$('#zoomIn').addEventListener('click', () => zoomBy(1));
+$('#zoomOut').addEventListener('click', () => zoomBy(-1));
 // Clicking the empty grid background clears the page selection.
 $('#grid').addEventListener('pointerdown', (e) => { if (!previewing && e.target === e.currentTarget) selectPage(null); });
 
