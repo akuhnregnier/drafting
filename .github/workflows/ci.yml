@@ -60,6 +60,9 @@ jobs:
       - name: Zoom tests
         run: node tests/zoom.js
 
+      - name: Zoom centre tests
+        run: node tests/zoomcentre.js
+
       - name: Z-order tests
         run: node tests/zorder.js
 
